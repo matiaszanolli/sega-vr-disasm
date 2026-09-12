@@ -267,6 +267,95 @@ static fn_retro_unserialize core_unserialize;
 static fn_vrd_debug_get_sh2_regs core_debug_get_sh2_regs;
 static fn_vrd_debug_read core_debug_read;
 
+/* ---- per-frame frame fingerprint ----------------------------------------
+ * Two builds that differ in timing diverge, so the same frame number shows
+ * different screens and any frame-to-frame comparison is meaningless. It has
+ * produced wrong conclusions more than once. The fix is to match frames by
+ * what is on screen and only then compare.
+ *
+ * The savestate is the only route to VRAM, CRAM and the 68000 PC from outside
+ * the core, so one serialise per frame into a reusable buffer yields all of
+ * them at once: PicoDrive's format is a 12-byte header then (1-byte id,
+ * 4-byte little-endian length, data) chunks. This subsumes the older
+ * PC-only sampler -- the PC is now one column of several.
+ *
+ *   VRAM + CRAM identify the screen: the loaded tile set and palette change
+ *   when the screen changes and are stable while it is displayed.
+ *   The PC says what the 68000 was doing.
+ *
+ * Enable with VRD_FRAME_FINGERPRINT=<path.csv>, thin with
+ * VRD_FRAME_FINGERPRINT_EVERY=N.
+ *
+ * NOTE: VRAM and CRAM are stored byte-swapped in the savestate. That does not
+ * matter for a hash -- it is a consistent permutation, so equal contents still
+ * hash equal -- but it does matter to anything that decodes them.
+ */
+#define VRD_CHUNK_M68K   1
+#define VRD_CHUNK_RAM    2
+#define VRD_CHUNK_VRAM   3
+#define VRD_CHUNK_CRAM   5
+#define VRD_CHUNK_VSRAM  6
+#define VRD_CHUNK_VIDEO  8
+
+static FILE *fp_file;
+static unsigned char *fp_buf;
+static size_t fp_bufsz;
+static unsigned fp_every = 1;
+
+/* Per-frame watch on one 68000 RAM address: VRD_RAM_TRACE=addr:len:path.
+ * Doing this through the debugger REPL costs two commands per frame, which is
+ * unusable over the tens of thousands of frames a turn boundary needs. */
+static FILE *rt_file;
+static uint32_t rt_addr;
+static uint32_t rt_len = 2;
+
+static uint64_t fp_fnv1a(const unsigned char *p, size_t n) {
+    uint64_t h = 1469598103934665603ULL;
+    size_t i;
+    for (i = 0; i < n; i++) { h ^= p[i]; h *= 1099511628211ULL; }
+    return h;
+}
+
+/* Walks the chunk list once, filling in whatever it recognises. */
+static int fp_scan(uint32_t *pc, uint64_t *vram, uint64_t *cram,
+                   uint64_t *vsram, uint64_t *vdp) {
+    size_t i = 12;                      /* past "PicoSEXT" + version */
+    int seen = 0;
+
+    if (!fp_buf || fp_bufsz < 17) return 0;
+    *pc = 0; *vram = *cram = *vsram = *vdp = 0;
+    while (i + 5 <= fp_bufsz) {
+        unsigned char id = fp_buf[i];
+        uint32_t len = (uint32_t)fp_buf[i+1]
+                     | ((uint32_t)fp_buf[i+2] << 8)
+                     | ((uint32_t)fp_buf[i+3] << 16)
+                     | ((uint32_t)fp_buf[i+4] << 24);
+        i += 5;
+        if (len > fp_bufsz - i) return seen;
+        switch (id) {
+        case VRD_CHUNK_M68K:
+            if (len >= 0x44) {
+                const unsigned char *b = fp_buf + i + 0x40;
+                *pc = (uint32_t)b[0] | ((uint32_t)b[1] << 8)
+                    | ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24);
+                seen = 1;
+            }
+            break;
+        case VRD_CHUNK_VRAM:  *vram  = fp_fnv1a(fp_buf + i, len); seen = 1; break;
+        case VRD_CHUNK_CRAM:  *cram  = fp_fnv1a(fp_buf + i, len); seen = 1; break;
+        case VRD_CHUNK_VSRAM: *vsram = fp_fnv1a(fp_buf + i, len); seen = 1; break;
+        case VRD_CHUNK_VIDEO:
+            /* first 32 bytes are the VDP registers */
+            *vdp = fp_fnv1a(fp_buf + i, len < 32 ? len : 32); seen = 1;
+            break;
+        default: break;
+        }
+        i += len;
+    }
+    return seen;
+}
+
+
 /* ABI 2: SH2 memory timing counters (pico/32x/vrd_timing.c).  Optional -- a
  * core built before ABI 2, or without use_sh2drc=0, simply will not export
  * these and the `timing` command reports that instead of failing. */
@@ -646,6 +735,24 @@ static bool run_emulated_frame(void) {
         video_dump_errors++;
         return false;
     }
+    if (rt_file && core_debug_read) {
+        unsigned char b[8];
+        unsigned long v = 0;
+        if (rt_len <= sizeof(b) && core_debug_read(0, rt_addr, b, rt_len)) {
+            uint32_t i;
+            for (i = 0; i < rt_len; i++) v = (v << 8) | b[i];
+            fprintf(rt_file, "%u,%lu\n", current_frame, v);
+        }
+    }
+    if (fp_file && fp_buf && (current_frame % fp_every) == 0) {
+        uint32_t pc; uint64_t vram, cram, vsram, vdp;
+        if (core_serialize(fp_buf, fp_bufsz) &&
+            fp_scan(&pc, &vram, &cram, &vsram, &vdp))
+            fprintf(fp_file, "%u,%06X,%016llX,%016llX,%016llX,%016llX\n",
+                    current_frame, pc,
+                    (unsigned long long)vram, (unsigned long long)cram,
+                    (unsigned long long)vsram, (unsigned long long)vdp);
+    }
     current_frame++;
     return input_record_current_frame();
 }
@@ -929,6 +1036,9 @@ int main(int argc, char **argv) {
         fprintf(stderr, "  VRD_LOAD_STATE  - Path to a savestate to load before running (see VRD_PROFILING.md)\n");
         fprintf(stderr, "  VRD_HOLD_INPUT  - Joypad bitmask held from frame 0, independent of --autoplay (e.g. 0x100 = hold A/accelerate)\n");
         fprintf(stderr, "  VRD_INPUT_SCRIPT - Complete CSV replay: frame,mask for every frame 0..N-1\n");
+        fprintf(stderr, "  VRD_FRAME_FINGERPRINT - CSV of per-frame pc + VRAM/CRAM/VSRAM/VDP hashes\n");
+        fprintf(stderr, "  VRD_FRAME_FINGERPRINT_EVERY - sample every Nth frame (default 1)\n");
+        fprintf(stderr, "  VRD_RAM_TRACE - <hexaddr>:<len>:<path>, one 68000 RAM value per frame\n");
         fprintf(stderr, "\nOptions:\n");
         fprintf(stderr, "  --autoplay  Inject inputs to navigate menus and start a race\n");
         fprintf(stderr, "  --debug     Start the PicoDrive debugger (inspection is read-only)\n");
@@ -1004,6 +1114,36 @@ int main(int argc, char **argv) {
         }
     }
 
+    {   const char *rt = getenv("VRD_RAM_TRACE");
+        if (rt && *rt) {
+            char path[1024];
+            if (sscanf(rt, "%x:%u:%1023s", &rt_addr, &rt_len, path) != 3 ||
+                rt_len == 0 || rt_len > 8) {
+                fprintf(stderr, "VRD_RAM_TRACE must be <hexaddr>:<len 1-8>:<path>\n");
+                return 1;
+            }
+            rt_file = fopen(path, "w");
+            if (!rt_file) {
+                fprintf(stderr, "Cannot open %s for the RAM trace\n", path);
+                return 1;
+            }
+            fprintf(rt_file, "frame,value\n");
+        }
+    }
+
+    {   const char *fpp = getenv("VRD_FRAME_FINGERPRINT");
+        const char *fpe = getenv("VRD_FRAME_FINGERPRINT_EVERY");
+        if (fpe && *fpe) { unsigned v = (unsigned)strtoul(fpe, 0, 0); if (v) fp_every = v; }
+        if (fpp && *fpp) {
+            fp_file = fopen(fpp, "w");
+            if (!fp_file) {
+                fprintf(stderr, "Cannot open %s for the frame fingerprint\n", fpp);
+                return 1;
+            }
+            fprintf(fp_file, "frame,pc,vram,cram,vsram,vdp\n");
+        }
+    }
+
     const char *input_script_path = getenv("VRD_INPUT_SCRIPT");
     if (input_script_path && !load_input_script(input_script_path, max_frames)) {
         return 1;
@@ -1072,20 +1212,30 @@ int main(int argc, char **argv) {
     core_get_system_info = (fn_retro_get_system_info)load_symbol(handle, "retro_get_system_info");
     core_serialize_size = (fn_retro_serialize_size)load_symbol(handle, "retro_serialize_size");
     core_serialize = (fn_retro_serialize)load_symbol(handle, "retro_serialize");
+    if (fp_file && core_serialize_size) {
+        fp_bufsz = core_serialize_size();
+        fp_buf = fp_bufsz ? malloc(fp_bufsz) : NULL;
+        if (!fp_buf) {
+            fprintf(stderr, "Cannot allocate the frame fingerprint buffer\n");
+            return 1;
+        }
+    }
     core_unserialize = (fn_retro_unserialize)load_symbol(handle, "retro_unserialize");
-    if (debug_enabled) {
-        core_debug_get_sh2_regs = (fn_vrd_debug_get_sh2_regs)
-            load_symbol(handle, "vrd_debug_get_sh2_regs");
-        core_debug_read = (fn_vrd_debug_read)load_symbol(handle, "vrd_debug_read");
+    /* Resolved unconditionally.  These used to be looked up only when the
+     * debugger REPL was requested, which meant any non-REPL feature that
+     * wanted them -- VRD_RAM_TRACE below -- silently produced an empty file,
+     * or dereferenced NULL. */
+    core_debug_get_sh2_regs = (fn_vrd_debug_get_sh2_regs)
+        dlsym(handle, "vrd_debug_get_sh2_regs");
+    core_debug_read = (fn_vrd_debug_read)dlsym(handle, "vrd_debug_read");
     core_debug_get_timing =
         (fn_vrd_debug_get_timing)dlsym(handle, "vrd_debug_get_timing");
     core_debug_reset_timing =
         (fn_vrd_debug_reset_timing)dlsym(handle, "vrd_debug_reset_timing");
-        core_debug_abi_version = (fn_vrd_debug_abi_version)
-            load_symbol(handle, "vrd_debug_abi_version");
-        core_debug_sh2_regs_size = (fn_vrd_debug_sh2_regs_size)
-            load_symbol(handle, "vrd_debug_sh2_regs_size");
-    }
+    core_debug_abi_version = (fn_vrd_debug_abi_version)
+        dlsym(handle, "vrd_debug_abi_version");
+    core_debug_sh2_regs_size = (fn_vrd_debug_sh2_regs_size)
+        dlsym(handle, "vrd_debug_sh2_regs_size");
 
     if (!core_init || !core_run || !core_load_game ||
         (debug_enabled && (!core_reset || !core_debug_get_sh2_regs || !core_debug_read ||
@@ -1259,6 +1409,14 @@ int main(int argc, char **argv) {
         }
         q028_applied_input_stream = NULL;
     }
+    if (fp_file) {
+        if (fclose(fp_file) != 0)
+            fprintf(stderr, "Error closing the frame fingerprint file\n");
+        fp_file = NULL;
+    }
+    free(fp_buf); fp_buf = NULL;
+    if (rt_file) { fclose(rt_file); rt_file = NULL; }
+
     if (video_dump_manifest) {
         FILE *session;
         if (video_pixel_format != LR_PIXEL_FORMAT_RGB565 ||

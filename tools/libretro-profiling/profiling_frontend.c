@@ -1054,7 +1054,12 @@ int main(int argc, char **argv) {
         fprintf(stderr, "  VRD_FRAME_FINGERPRINT - CSV of per-frame pc + VRAM/CRAM/VSRAM/VDP hashes\n");
         fprintf(stderr, "  VRD_FRAME_FINGERPRINT_EVERY - sample every Nth frame (default 1)\n");
         fprintf(stderr, "  VRD_RAM_TRACE - <hexaddr>:<len>:<path>, one 68000 RAM value per frame\n");
+        fprintf(stderr, "  VRD_VIDEO_DUMP_DIR - directory for RGB565 frame captures and the manifest\n");
+        fprintf(stderr, "  VRD_VIDEO_DUMP_START / VRD_VIDEO_DUMP_END - frame window, END < max_frames\n");
+        fprintf(stderr, "  VRD_Q028_VIDEO_CAPTURE - 1 writes the frames, 0 records the manifest only\n");
         fprintf(stderr, "  VRD_VIDEO_DUMP_EVERY - capture every Nth frame of the window (default 1)\n");
+        fprintf(stderr, "    Frames are captured at whatever geometry the core reports; check that\n");
+        fprintf(stderr, "    errors=0 in video-session.csv before trusting a capture.\n");
         fprintf(stderr, "\nOptions:\n");
         fprintf(stderr, "  --autoplay  Inject inputs to navigate menus and start a race\n");
         fprintf(stderr, "  --debug     Start the PicoDrive debugger (inspection is read-only)\n");

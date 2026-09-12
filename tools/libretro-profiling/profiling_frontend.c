@@ -266,6 +266,22 @@ static fn_retro_serialize core_serialize;
 static fn_retro_unserialize core_unserialize;
 static fn_vrd_debug_get_sh2_regs core_debug_get_sh2_regs;
 static fn_vrd_debug_read core_debug_read;
+
+/* ABI 2: SH2 memory timing counters (pico/32x/vrd_timing.c).  Optional -- a
+ * core built before ABI 2, or without use_sh2drc=0, simply will not export
+ * these and the `timing` command reports that instead of failing. */
+struct vrd_debug_timing {
+    unsigned long long wait_cycles;
+    unsigned long long accesses;
+    unsigned long long cache_hits;
+    unsigned long long cache_misses;
+    unsigned long long uncached;
+};
+typedef int (*fn_vrd_debug_get_timing)(unsigned, struct vrd_debug_timing *);
+typedef void (*fn_vrd_debug_reset_timing)(void);
+typedef unsigned (*fn_vrd_debug_abi_version)(void);
+static fn_vrd_debug_get_timing   core_debug_get_timing;
+static fn_vrd_debug_reset_timing core_debug_reset_timing;
 static fn_vrd_debug_abi_version core_debug_abi_version;
 static fn_vrd_debug_sh2_regs_size core_debug_sh2_regs_size;
 
@@ -779,6 +795,35 @@ static bool debug_read_memory(const char *cpu_name, const char *address_text,
     return true;
 }
 
+static bool debug_print_timing(const char *arg) {
+    struct vrd_debug_timing t;
+    unsigned cpu;
+
+    if (!core_debug_get_timing) {
+        printf("Core does not export vrd_debug_get_timing "
+               "(needs debug ABI 2; build with use_sh2drc=0)\n");
+        return true;
+    }
+    if (arg && strcmp(arg, "reset") == 0) {
+        if (!core_debug_reset_timing) return false;
+        core_debug_reset_timing();
+        printf("Timing counters reset\n");
+        return true;
+    }
+    for (cpu = 1; cpu <= 2; cpu++) {
+        unsigned long long cached;
+        if (!core_debug_get_timing(cpu, &t)) return false;
+        cached = t.cache_hits + t.cache_misses;
+        printf("%s SH2: %llu accesses, %llu cached (%llu hit / %llu miss",
+               cpu == 1 ? "Master" : "Slave ", t.accesses, cached,
+               t.cache_hits, t.cache_misses);
+        if (cached) printf(", %.2f%% hit", 100.0 * t.cache_hits / cached);
+        printf("), %llu uncached\n", t.uncached);
+        printf("          %llu wait cycles charged\n", t.wait_cycles);
+    }
+    return true;
+}
+
 static void debug_print_help(void) {
     printf("Commands:\n");
     printf("  run [frames]                    Advance emulation (default 1)\n");
@@ -787,6 +832,7 @@ static void debug_print_help(void) {
     printf("  record stop                     Finalize the active recording\n");
     printf("  regs [master|slave]             Read SH2 registers\n");
     printf("  read <68k|master|slave> <addr> [size]\n");
+    printf("  timing [reset]                  SH2 memory timing counters (ABI 2)\n");
     printf("  save <path>                     Save a libretro savestate\n");
     printf("  load <path>                     Load a matching savestate\n");
     printf("  reset                           Assert the core's normal reset path\n");
@@ -845,6 +891,8 @@ static int debug_repl(FILE *input, bool scripted) {
             ok = !arg2 && debug_print_regs(arg1);
         } else if (strcmp(cmd, "read") == 0) {
             ok = !arg4 && debug_read_memory(arg1, arg2, arg3);
+        } else if (strcmp(cmd, "timing") == 0) {
+            ok = !arg2 && debug_print_timing(arg1);
         } else if (strcmp(cmd, "save") == 0) {
             ok = arg1 && !arg2 && debug_save_state(arg1);
         } else if (strcmp(cmd, "load") == 0) {
@@ -1029,6 +1077,10 @@ int main(int argc, char **argv) {
         core_debug_get_sh2_regs = (fn_vrd_debug_get_sh2_regs)
             load_symbol(handle, "vrd_debug_get_sh2_regs");
         core_debug_read = (fn_vrd_debug_read)load_symbol(handle, "vrd_debug_read");
+    core_debug_get_timing =
+        (fn_vrd_debug_get_timing)dlsym(handle, "vrd_debug_get_timing");
+    core_debug_reset_timing =
+        (fn_vrd_debug_reset_timing)dlsym(handle, "vrd_debug_reset_timing");
         core_debug_abi_version = (fn_vrd_debug_abi_version)
             load_symbol(handle, "vrd_debug_abi_version");
         core_debug_sh2_regs_size = (fn_vrd_debug_sh2_regs_size)
@@ -1044,7 +1096,10 @@ int main(int argc, char **argv) {
         return 1;
     }
     if (debug_enabled &&
-        (core_debug_abi_version() != 1 ||
+        /* Minimum, not equality: the ABI is additive, so a newer core still
+         * serves everything this frontend uses.  The regs struct is checked
+         * by size because that one is passed by value across the boundary. */
+        (core_debug_abi_version() < 1 ||
          core_debug_sh2_regs_size() != sizeof(struct vrd_debug_sh2_regs))) {
         fprintf(stderr, "PicoDrive debugger ABI mismatch\n");
         dlclose(handle);

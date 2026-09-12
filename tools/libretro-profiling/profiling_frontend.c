@@ -154,6 +154,11 @@ static const char *video_dump_dir = NULL;
 static FILE *video_dump_manifest = NULL;
 static int video_dump_start = -1;
 static int video_dump_end = -1;
+/* Capture only every Nth frame in the window.  A whole-game visual equivalence
+ * run is hundreds of thousands of frames; at ~114 KB a frame, capturing all of
+ * them is tens of gigabytes, while every 50th is a few hundred megabytes and
+ * still catches any screen that stays up for more than a second. */
+static int video_dump_every = 1;
 static unsigned int video_dump_errors = 0;
 static unsigned int video_callbacks_this_run = 0;
 static unsigned int video_pixel_format_requests = 0;
@@ -395,7 +400,16 @@ static void stub_video_refresh(const void *data, unsigned width,
     video_callback_ordinal++;
     if (current_frame < video_dump_start || current_frame > video_dump_end)
         return;
-    if (!data || width != 320 || height != 224 || pitch != 640 ||
+    if (((current_frame - video_dump_start) % video_dump_every) != 0)
+        return;
+    /* Geometry is whatever the core reports.  This used to demand exactly
+     * 320x224 and silently count anything else as an error, which meant every
+     * frame of an H32 (256x224) game was dropped with no message -- the reason
+     * a Genesis capture came back empty once already.  Bound the dimensions so
+     * a wild callback cannot be trusted, and require the pitch to cover a row;
+     * the manifest records the actual width, height and pitch. */
+    if (!data || width == 0 || height == 0 ||
+        width > 640 || height > 480 || pitch < (size_t)width * 2 ||
         video_pixel_format != LR_PIXEL_FORMAT_RGB565 ||
         video_pixel_format_requests == 0 || strlen(video_dump_dir) > 900) {
         video_dump_errors++;
@@ -427,7 +441,8 @@ static void stub_video_refresh(const void *data, unsigned width,
             "%llu,%d,%d,%u,1,%u,%u,%zu,RGB565,%u,%u,%s,%s\n",
             video_callback_ordinal, current_frame, current_frame,
             video_callbacks_this_run, width, height, pitch,
-            q028_video_capture, q028_video_capture ? 143360 : 0,
+            q028_video_capture,
+            q028_video_capture ? (unsigned)(width * height * 2) : 0,
             digest, q028_video_capture ? strrchr(path, '/') ?
                 strrchr(path, '/') + 1 : path : "-") < 0 ||
         fflush(video_dump_manifest) != 0)
@@ -1039,6 +1054,7 @@ int main(int argc, char **argv) {
         fprintf(stderr, "  VRD_FRAME_FINGERPRINT - CSV of per-frame pc + VRAM/CRAM/VSRAM/VDP hashes\n");
         fprintf(stderr, "  VRD_FRAME_FINGERPRINT_EVERY - sample every Nth frame (default 1)\n");
         fprintf(stderr, "  VRD_RAM_TRACE - <hexaddr>:<len>:<path>, one 68000 RAM value per frame\n");
+        fprintf(stderr, "  VRD_VIDEO_DUMP_EVERY - capture every Nth frame of the window (default 1)\n");
         fprintf(stderr, "\nOptions:\n");
         fprintf(stderr, "  --autoplay  Inject inputs to navigate menus and start a race\n");
         fprintf(stderr, "  --debug     Start the PicoDrive debugger (inspection is read-only)\n");
@@ -1090,6 +1106,16 @@ int main(int argc, char **argv) {
         }
         video_dump_start = atoi(start);
         video_dump_end = atoi(end);
+        {   const char *every = getenv("VRD_VIDEO_DUMP_EVERY");
+            if (every && *every) {
+                int v = atoi(every);
+                if (v < 1) {
+                    fprintf(stderr, "VRD_VIDEO_DUMP_EVERY must be >= 1\n");
+                    return 1;
+                }
+                video_dump_every = v;
+            }
+        }
         if (video_dump_start < 0 || video_dump_end < video_dump_start ||
             video_dump_end >= max_frames) {
             fprintf(stderr, "Invalid video dump frame bounds\n");

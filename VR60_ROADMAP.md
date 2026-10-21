@@ -246,6 +246,24 @@ PC) before writing more interpolation code. Also recorded: a host-side core tear
 defect (SekFinishIdleDet segfault after running newly-extended code; artifacts now survive
 via row-at-a-time trace flushing) and an m68k_disasm.py MOVEM-display bug.
 
+**M2 v2–v4 measured; v5 designed (2026-10-21, later session).** v2/v3 wedged on a
+cold-start halving bug (prev snapshot began as zeros); v4 fixed it and is the healthy
+instrumented baseline (exact state cycle, stock cadence, diagnostic counters at
+`$FF6B3A/$FF6B3C`). The counters exposed the real wall, and three further measured facts
+now define v5 (full details in the M2 doc): **(1) COMM0 is single-in-flight** — handlers
+clear COMM0 only at completion, so no idle window exists at state 4 and a mid-flight
+write is eaten by the completion clear; **(2) the render page is address bit 17, chosen
+by per-record 0↔1 parity words in the object array** (`$0600C3F8/$C4AC/$C4E8/$C524/$C560/
+$C59C`, stride `$3C`, read once per tick by the Master record loop at `$06001DA4`) — the
+68K-side 68K does not control pages via FS at all; **(3) free SDRAM scratch exists**
+(`$06009ADC-$0600C000` untouched in 420 racing frames; prev snapshot at `$0600B400`).
+v5 = SH2-side double-render: a Master jump-table wrapper for cmd `$02` (the cmd `$3E`
+table-entry pattern) that runs the stock handler, interpolates the SDRAM dynamic window,
+flips the parity words, and runs the handler again — with the completion-eats-submission
+hazard resolved by a single-branch completion redirect, and the 68K hook reduced to the
+done-gated inline swap. Implementation is the next M2 step; verify the parity-word list
+across tracks/scenes before coding.
+
 ### M3 — steady 30 FPS gate
 
 M2 plus the pacing scheduler (picture every 2nd vertical blank, accumulator phase) plus

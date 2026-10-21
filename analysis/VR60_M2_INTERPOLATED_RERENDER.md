@@ -107,15 +107,60 @@ outside that window. Averaging the whole 1 KB window is therefore self-selecting
 
 ### v5 direction (next session)
 
-Drop the done-gate for the *submission* (keep COMM0-idle only — COMM0_HI clears when the
-Master accepts the command, quickly): at state 4 submit render #2 with the interpolated
-window while render #1 still runs — the two renders pipeline (the Slave's 43% poll-idle
-and the Master's slack absorb some of the overlap), each completion sets the done bit,
-and swap points must then consume two done-bits per tick (V-INT `$0054` plus one inline
-swap gated on done). If the overlap saturates the SH2s, ticks degrade to stock cadence —
-the fail-safe shape stays. This needs a fresh design pass (buffer targeting of two
-in-flight renders is the hard part: the renderer's back-buffer selection must alternate
-per render, which may follow FS at submission time — verify before coding).
+**Superseded 2026-10-21 (later session) — three new measured facts:**
+
+1. **The COMM0 single-in-flight wall (corrects the v4 diagnosis).** v4's submission
+   counter read 1 not because of the done-gate path alone: COMM0_HI stays set for the
+   entire render — handlers clear COMM0 only at completion (`$060043FC`, together with the
+   done bit). At state 4 the render submitted at state 0 is still in flight, so COMM0 is
+   never idle there, and writing COMM0 mid-flight loses the new command to the completion
+   clear. One render per COMM lane per tick is a stock-architecture invariant.
+2. **The render page is address bit 17, selected by per-record parity words.** The core's
+   `sh2_write16_dramN` maps address bit `$20000` to the DRAM page; the SH2 code never
+   reads FS and carries no page literal. The page choice arrives as data: per-tick 0↔1
+   alternating words in the object array (`$0600C3F8/$C4AC/$C4E8/$C524/$C560/$C59C`,
+   stride `$3C`), read once per tick by the Master's record loop (`$06001DA4`,
+   `CMP/EQ #0/BT` with `ADD #$3C,R14`). The 68K render-prep writes the tick parity into
+   the records; the renderer targets the parity page.
+3. **Scratch SDRAM exists:** the census shows `$06009ADC-$0600C000` never touched across
+   420 racing frames (also `$0600D360-$0600D810`, `$0600F6A0-$0600FF4C`); prev-snapshot
+   scratch at `$0600B400-$0600B7FF` (1 KB) is clear of the dormant `$0600BC00` mailbox.
+   The 68K-side window `$FF6200-$FF65FF` is the 15-entry object array (60 B stride,
+   MEMORY_MANAGEMENT §2) — consistent with its ~50 dynamic coordinate words.
+
+**v5 architecture (SH2-side double-render):**
+
+- Replace the Master jump-table entry for cmd `$02` (file `$20788`, entry `[2]` →
+  `$06000CFC`) with an expansion-ROM wrapper — the proven cmd `$3E` table-entry pattern.
+  Wrapper (R0/R1 contract at entry; balanced R15 push/pop of R2–R7 internally):
+  1. `JSR` the stock handler → render #1 on the parity page, full stock completion.
+  2. Snapshot the SDRAM dynamic window (`$0600C200-$0600C600`) to `$0600B400`
+     (cold-start: first call snapshots only, no second render); average window with the
+     snapshot — SDRAM-side, so no WRAM mutation and no restore (the next tick's DREQ
+     push rewrites the block wholesale).
+  3. Flip the page-parity words in the SDRAM block so render #2 targets the other DRAM
+     page (verify the complete parity-word list across tracks/scenes first — the six
+     above are from one window of one track).
+  4. `JSR` the stock handler again → render #2, interpolated, other page. Its internal
+     completion sets the done bit a second time — the second consumer is the 68K hook's
+     done-gated inline swap.
+- 68K state-4 hook shrinks to: stock guard call + done-gated inline swap (v4's part 1,
+  unchanged) + stock tail. No COMM0 submission from the 68K, no WRAM mutation.
+- **Open hazard to resolve before coding:** render #2 spans into the next tick; its
+  internal completion's COMM0 clear can eat the next state-0 submission (deadlock at the
+  state-8 stall). Mitigation: the second call must skip the stock completion — a
+  single-branch redirect of the handler's completion call (`$060043FC`) to an expansion
+  stub gated on a phase flag; the wrapper then performs the completion itself after
+  render #2. Locate the exact completion-call site in the `$06000CFC` chain first and
+  literal-pool-scan it (Ground Rule 10).
+- FS/parity invariant: parity picks the render page, FS picks the display page; the
+  state-4 inline swap flips FS between the two completions so pictures alternate. Both
+  parities derive from the same tick parity in stock — the wrapper's flip keeps them
+  opposed to FS at render time.
+- Expected outcome: two done bits, two gated swaps per tick → up to ~2 pictures/tick;
+  serialized renders cost ~2× render time (tick may stretch to 4–5 frames — the V-INT
+  stall-retry absorbs it), so net cadence anywhere from ~24 to 40 pictures/sec depending
+  on overlap; every miss degrades to stock.
 
 ### Instrument/tooling findings (2026-10-21)
 

@@ -121,6 +121,69 @@ VRD_SH2_TIMING=1 VRD_LIBRETRO_CORE=../../third_party/picodrive/picodrive_libretr
   ./profiling_frontend ../../build/vr_rebuild.32x --debug-script timing-snapshot.commands
 ```
 
+## 4. Per-stage census (Q-028 observer, reused per decision D-2)
+
+The repaired Q-028 observer is compiled into the current cores (the
+`q028_all_access_observer.inc` include); no overlay or core rebuild was needed. Bounded run:
+timing core, VR60-005 fixture, 420 frames, `VRD_Q028_ACCESS_LOG` + `VRD_Q028_ARM=baseline`;
+718,739,507 events, zero dropped (footer archived as `census-access-footer.json`). Census
+window frames 360–419 (60 frames = 20 logic ticks); raw 33 GB log retained outside the repo
+at `/mnt/data/tmp/q028-census/log1`. `aggregate.py` → `census-fetch-histograms.json` →
+`attribute.py` → `census-attribution.json` reproduce everything.
+
+Instruction-fetch shares (NOT cycle shares — cheap poll instructions inflate instruction
+counts relative to compute instructions):
+
+| routine (anchor bucket) | Master | Slave |
+|---|---|---|
+| on-chip SRAM 1,748 B pipeline-1 (per-CPU copy) | **45.0%** | **49.0%** |
+| Slave poll + delay loops ($06000592/$06000608) | 0.0% | **42.9%** |
+| span_filler_short $0600358A + span-pipeline loop $060036DE | **25.8%** | 0.0% |
+| DREQ copy wait loop $0600450A | 7.5% | 4.1% |
+| frustum_cull $0600350A / coord_transform $06003368 | 4.5% / 1.9% | ~0 / ~0 |
+| expansion ROM (S-6 trampolines) | 4.1% | 0.0% |
+| cmd $02 scene renderer $06000FA8 | 2.7% | 0.1% |
+| main_coordinator_short $06003024 | 2.2% | ~0 |
+| Huffman renderer $06004AD0 | 0 | **0** |
+
+Findings that change the plan:
+
+- **The Slave's "80% busy" is mostly its own pipeline-1 copy plus 43% of instructions in
+  poll/delay waiting.** The Slave carries large real idle margin at 20 Hz.
+- **The span/pixel work runs on the Master** (≈26% of its fetches), refining the 2026-10-06
+  attribution correction with measured data on this build. The Huffman renderer executes
+  zero fetches in this 1P racing window (its role is elsewhere — other scenes or object
+  classes; not part of this picture).
+- Both SH2s run the on-chip SRAM pipeline-1 routine (SRAM is per-CPU) — the entity batches
+  are genuinely split across both CPUs, not Slave-only.
+
+## 5. Second/third fixture reproduction (from the accepted VR60-011 archive)
+
+`track-acropolis-frames.csv` and `track-baybridge-frames.csv` are extracted from the
+accepted VR60-011 lifecycle archive (hook-bypassed control loop — identical to the M0
+ordinary default at the hook site). Per-state averages over all active frames:
+
+| track | n | Master st0/st4/st8 | Slave st0/st4/st8 | Master mean | Slave mean |
+|---|---|---|---|---|---|
+| Big Forest (fresh, new default ROM) | 540 | 1,082 / 278,432 / 159,567 | 306,807 / 306,776 / 278,701 | 38% | 78% |
+| Acropolis (VR60-011) | 12,383 | 9,330 / 271,466 / 142,469 | 306,771 / 307,018 / 284,296 | 36% | 78% |
+| Bay Bridge (VR60-011) | 10,482 | 8,654 / 273,311 / 150,491 | 306,741 / 306,491 / 287,061 | 37% | 78% |
+
+The slack map reproduces across all three tracks: the same state-0 idle / state-4 peak /
+state-8 moderate Master shape and a ~78% Slave on every track. Two fixtures are from the
+accepted archive (control ROM), one is fresh on the M0 default — together they satisfy the
+M1 reproduction requirement.
+
+## 6. 68K busy/idle split
+
+The frame CSV's 68K cycle count is allocation (includes halted time). The census m68k fetch
+stream measures actual executed instructions: **mean 5,125 fetches/frame over the census
+window, nearly uniform across states** (st0: 4,905, st4: 5,568, st8: 4,903). At a typical
+4–8 cycles per instruction this is ~20K–41K busy cycles of the 127,833-cycle frame —
+**~16–32% busy, 68–84% idle**, consistent with the historical STOP-accounting figure of
+36.6% useful cycles/frame. Conclusion for M2/M4: the 68K has roughly two-thirds of a frame
+of headroom for per-frame interpolation delivery and command submission at 60 Hz.
+
 ## Files
 
 | File | Content |
@@ -130,8 +193,13 @@ VRD_SH2_TIMING=1 VRD_LIBRETRO_CORE=../../third_party/picodrive/picodrive_libretr
 | `cadence-{default,retail}-fingerprint.csv` | per-frame PC + VRAM/CRAM/VSRAM/VDP hashes |
 | `cycles-drc-per-frame.csv` + `cycles-drc-c87e-trace.csv` | DRC cycle profile + state trace |
 | `cycles-timingcore-per-frame.csv` + `cycles-timingcore-c87e-trace.csv` | interpreter timing core, same |
+| `track-acropolis-frames.csv`, `track-baybridge-frames.csv` | second/third fixture per-frame cycles + state (from the accepted VR60-011 archive) |
+| `census-fetch-histograms.json` | full per-CPU fetch histograms + per-frame 68K fetch counts (Q-028 observer, window 360–419) |
+| `census-attribution.json` | routine-attributed fetch shares per SH2 |
+| `census-access-footer.json` | observer run footer (718.7M events, 0 dropped) |
+| `aggregate.py`, `attribute.py` | census reproduction scripts |
 | `timing-snapshot.commands` | debugger script for the memory-timing bracket |
-| `analyze.py` | reproduces every number above from these files |
+| `analyze.py` | reproduces the cadence/cycle numbers above from these files |
 
 Raw RGB565 frames (360 × 143,360 bytes per session) were not archived; the per-frame
 SHA-256 column in the manifests is the evidence chain.

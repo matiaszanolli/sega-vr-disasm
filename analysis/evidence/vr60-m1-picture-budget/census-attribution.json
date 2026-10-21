@@ -1,0 +1,35 @@
+{
+ "master": {
+  "sram_pipeline1_1748B": 3089175,
+  "span_filler_short": 914852,
+  "span_pipeline_loop_36DE": 859364,
+  "dreq_copy_wait_0450A": 515720,
+  "frustum_cull": 309891,
+  "expansion_rom": 280824,
+  "slave_scene_handler_39F0": 246320,
+  "cmd02_scene_renderer": 186667,
+  "main_coordinator_short": 148840,
+  "coord_transform": 133551,
+  "entity_render_loop": 79507,
+  "display_list_init": 57454,
+  "fb_span_writer_42AC": 18160,
+  "dmac_dreq_handler_044xx": 14783,
+  "entity_transform_pipeline": 8000,
+  "master_dispatch_poll": 1840,
+  "master_jump_table": 860,
+  "completion_43F0": 160,
+  "fb_span_writer_4274": 120
+ },
+ "slave": {
+  "sram_pipeline1_1748B": 5715926,
+  "slave_poll_delay_loop": 3186392,
+  "slave_dispatch_poll": 1821522,
+  "dreq_copy_wait_0450A": 474574,
+  "slave_scene_handler_39F0": 395352,
+  "entity_render_loop": 59241,
+  "dmac_dreq_handler_044xx": 11440,
+  "cmd02_scene_renderer": 8040,
+  "span_pipeline_loop_36DE": 1659,
+  "master_jump_table": 180
+ }
+}

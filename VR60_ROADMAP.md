@@ -190,15 +190,36 @@ cost the profile log omits); cache hit 98–99%, so cache placement is not the l
 Feasibility arithmetic at unchanged per-picture cost: **30 FPS ≈ 17% over the Slave budget
 alone (closable by partial Master offload); 60 FPS ≈ 174% of the two-CPU per-frame budget
 (~5× with wait charges)** — M4 must both redistribute to the Master and cut per-picture
-cost 2–3×. Still open in M1: per-stage breakdown (which routines make up the Slave's
-892K/tick and the Master's 439K), 68K busy/idle split, second-fixture reproduction.
+cost 2–3×.
 **Tooling finding (2026-10-21):** `VRD_PROFILE_PC` emitted an empty log on both cores, and
 `tools/libretro-profiling/libretro_vrd_profiling_v3_pc.patch` is truncated mid-hunk at line
 113, so `build_with_68k_profiling.sh` cannot apply it — the historical March PC-profile path
-is broken on this tree. The per-stage census should instead reuse the repaired Q-028
-observer (source-span attribution across all three CPUs, session-26276-PASS tooling;
-sanctioned for reuse by D-2) as a bounded 400-frame-class run, or a fresh profiling patch
-must be written and reviewed. Do not apply the stale v3 patch to the canonical core tree.
+is broken on this tree. Do not apply the stale v3 patch to the canonical core tree.
+
+**M1 gate closed 2026-10-21 (second tranche).** The census ran through the repaired Q-028
+observer compiled into the current cores (D-2 reuse; no overlay, no core rebuild):
+718,739,507 events, zero dropped, census window = 60 racing frames. Findings, all in the
+evidence README:
+
+- **Per-stage attribution (instruction-fetch shares):** Master — 45.0% on-chip SRAM
+  pipeline-1, 25.8% span filling ($0600358A + the $060036DE loop), 7.5% DREQ copy wait,
+  ~11% geometry (frustum/transform/coordinator), 4.1% expansion (S-6 trampolines). Slave —
+  49.0% its own pipeline-1 copy, **42.9% poll/delay loops**, 4.1% DREQ wait, 3.4% scene
+  handler. The span/pixel work runs on the **Master**, and the Huffman renderer executes
+  zero fetches in 1P racing on this build — the pre-pivot "Slave does the pixel work"
+  picture is retired with measured data.
+- **Multi-fixture reproduction:** the per-state slack map reproduces across Big Forest
+  (fresh, M0 default), Acropolis and Bay Bridge (accepted VR60-011 archive): Master 36–38%
+  mean with identical state shape; Slave 78% mean on every track.
+- **68K busy/idle split:** ~5,125 executed instructions/frame, uniform across states
+  0/4/8 → ~16–32% busy (consistent with the historical 36.6% useful) — the 68K keeps
+  roughly two-thirds of a frame of headroom, enough to deliver interpolated camera and
+  extra command submissions at 60 Hz.
+
+M1 exit decision: the budget picture supports the staged plan — 30 FPS is within reach of
+the current distribution (Slave idle margin + 68K headroom); 60 FPS requires redistribution
+toward the Master and per-picture cost cuts of 2–3×, exactly the M4 campaign. **M2 is
+unblocked.**
 
 ### M2 — interpolated re-render prototype (A-1, on the correct 1P path)
 

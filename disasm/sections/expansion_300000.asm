@@ -798,6 +798,16 @@ q027_init:
         endif
 
 ; ============================================================================
+; VR60 M2 v5: Master cmd $02 double-render wrapper at 0x305000
+; (validation-only ACTIVE builds; the ordinary default keeps $FF padding)
+; ============================================================================
+        ifd     VR60_M2_RERENDER
+        dcb.b   ($305000 - *),$FF
+        assert  *=$305000,"M2 wrapper must start at file $305000"
+        include "sh2/generated/m2_cmd02_wrapper.inc"
+        endif
+
+; ============================================================================
 ; REMAINING EXPANSION ROM SPACE (from ~0x303A10)
 ; ============================================================================
 ; Pad to $3F0000 (960KB) instead of $400000 (1MB) to avoid PicoDrive

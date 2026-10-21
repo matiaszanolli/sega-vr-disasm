@@ -182,14 +182,52 @@ control-rom: $(CONTROL_ROM_MANIFEST)
 hook-rom: $(HOOK_ROM)
 	@echo "==> VR60 live-hook (opt-in) ROM ready: $(HOOK_ROM)"
 
-# M2 validation-only ACTIVE build: state-4 camera-interpolated re-render
-# (Roadmap v2 M2; ordinary default = CONTROL and stays byte-identical).
+# M2 validation-only ACTIVE build: state-4 swap hook + Master cmd $02
+# double-render wrapper (Roadmap v2 M2; default = CONTROL, byte-identical).
+SH2_M2_WRAPPER_SRC = disasm/sh2/expansion/m2_cmd02_wrapper.s
+SH2_M2_WRAPPER_BIN = $(BUILD_DIR)/sh2/m2_cmd02_wrapper.bin
+SH2_M2_WRAPPER_INC = disasm/sh2/generated/m2_cmd02_wrapper.inc
+SH2_M2_GATE_SRC = disasm/sh2/expansion/m2_completion_gate.s
+SH2_M2_GATE_BIN = $(BUILD_DIR)/sh2/m2_completion_gate.bin
+SH2_M2_GATE_INC = disasm/sh2/generated/m2_completion_gate.inc
+
 m2-rom: $(M2_ROM)
 	@echo "==> VR60 M2 ACTIVE ROM ready: $(M2_ROM)"
 
-$(M2_ROM): $(M68K_SRC) sh2-assembly $(VR60_1P_HOOK_SITE_SRC) $(VR60_1P_STAGING_HOOK_SRC) | dirs
+$(M2_ROM): $(M68K_SRC) sh2-assembly $(VR60_1P_HOOK_SITE_SRC) $(VR60_1P_STAGING_HOOK_SRC) $(SH2_M2_WRAPPER_INC) $(SH2_M2_GATE_INC) | dirs
 	@echo "==> Assembling VR60 M2 re-render ACTIVE ROM..."
 	$(ASM) $(ASMFLAGS) -D VR60_MODE0_ONLY=1 -D VR60_M2_RERENDER=1 -o $@ $(M68K_SRC)
+
+# Wrapper: expansion ROM, file $305000 (runtime SH2 $02305000).
+$(SH2_M2_WRAPPER_BIN): $(SH2_M2_WRAPPER_SRC) | dirs
+	@mkdir -p $(BUILD_DIR)/sh2
+	@echo "==> Assembling/linking SH2: M2 cmd \$02 double-render wrapper..."
+	$(SH2_AS) $(SH2_ASFLAGS) -o $(BUILD_DIR)/sh2/m2_cmd02_wrapper.o $<
+	$(SH2_LD) --section-start=.m2w=0x02305000 -e m2_cmd02_wrapper -o $(BUILD_DIR)/sh2/m2_cmd02_wrapper.elf $(BUILD_DIR)/sh2/m2_cmd02_wrapper.o
+	$(SH2_OBJCOPY) --only-section=.m2w -O binary $(BUILD_DIR)/sh2/m2_cmd02_wrapper.elf $@
+	@test $$(wc -c < $@) -le 4096
+	@echo "    Output: $@ ($$(wc -c < $@) bytes)"
+
+# Gate: lives at SDRAM $06004900 but its bytes are placed at ROM file $024900
+# (the SDRAM image is boot-copied from there); link at the runtime address.
+$(SH2_M2_GATE_BIN): $(SH2_M2_GATE_SRC) | dirs
+	@mkdir -p $(BUILD_DIR)/sh2
+	@echo "==> Assembling/linking SH2: M2 completion gate..."
+	$(SH2_AS) $(SH2_ASFLAGS) -o $(BUILD_DIR)/sh2/m2_completion_gate.o $<
+	$(SH2_LD) --section-start=.m2gate=0x06004900 -e m2_completion_gate -o $(BUILD_DIR)/sh2/m2_completion_gate.elf $(BUILD_DIR)/sh2/m2_completion_gate.o
+	$(SH2_OBJCOPY) --only-section=.m2gate -O binary $(BUILD_DIR)/sh2/m2_completion_gate.elf $@
+	@test $$(wc -c < $@) -le 66
+	@echo "    Output: $@ ($$(wc -c < $@) bytes)"
+
+$(SH2_M2_WRAPPER_INC) $(SH2_M2_GATE_INC): disasm/sh2/generated/.m2-stamp ;
+
+disasm/sh2/generated/.m2-stamp: $(SH2_M2_WRAPPER_BIN) $(SH2_M2_GATE_BIN)
+	@mkdir -p $(SH2_GEN_DIR)
+	@{ echo "; Auto-generated from $(SH2_M2_WRAPPER_SRC)"; echo "; DO NOT EDIT - regenerate with 'make m2-rom'"; echo ""; \
+	   xxd -p $(SH2_M2_WRAPPER_BIN) | fold -w4 | awk '{print "        dc.w    $$" toupper($$1)}'; } > $(SH2_M2_WRAPPER_INC)
+	@{ echo "; Auto-generated from $(SH2_M2_GATE_SRC)"; echo "; DO NOT EDIT - regenerate with 'make m2-rom'"; echo ""; \
+	   xxd -p $(SH2_M2_GATE_BIN) | fold -w4 | awk '{print "        dc.w    $$" toupper($$1)}'; } > $(SH2_M2_GATE_INC)
+	@touch $@
 
 $(HOOK_ROM): $(M68K_SRC) sh2-assembly $(VR60_1P_HOOK_SITE_SRC) $(VR60_1P_STAGING_HOOK_SRC) | dirs
 	@echo "==> Assembling opt-in VR60 live-hook ROM..."

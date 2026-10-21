@@ -916,6 +916,7 @@ static bool debug_read_memory(const char *cpu_name, const char *address_text,
             printf(" %02X", data[i + j]);
         printf("\n");
     }
+    fflush(stdout);  /* survive core teardown crashes in scripted runs */
     free(data);
     return true;
 }
@@ -989,7 +990,7 @@ static int debug_repl(FILE *input, bool scripted) {
         snprintf(original, sizeof(original), "%s", line);
         cmd = strtok(line, " \t");
         if (!cmd || cmd[0] == '#') continue;
-        if (scripted) printf("vrd-dbg> %s\n", original);
+        if (scripted) { printf("vrd-dbg> %s\n", original); fflush(stdout); }
         arg1 = strtok(NULL, " \t");
         arg2 = strtok(NULL, " \t");
         arg3 = strtok(NULL, " \t");

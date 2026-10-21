@@ -174,3 +174,48 @@ outside that window. Averaging the whole 1 KB window is therefore self-selecting
   verified against working code in `boot/init_sequence.asm`; do not trust its MOVEM
   direction display when hand-verifying encodings.
 
+
+### v5/v5.1 implementation results (2026-10-21, third session)
+
+Built and measured: wrapper (`disasm/sh2/expansion/m2_cmd02_wrapper.s`, 240 B at file
+`$305000`), completion gate (`m2_completion_gate.s`, 40 B at file `$024900` inside the
+racing-unused reciprocal-table blob), jump-table entry patch (file `$20788`), completion
+detour (file `$0243FC` `$D105 -> $A280`), 68K hook reduced to the done-gated swap.
+ACTIVE delta confined to exactly these regions; CONTROL stays `229c4595…`. Three
+stock-architecture discoveries drove two redesigns:
+
+1. **Handlers are not JSR-composable.** The cmd `$02` handler exits via
+   `MOV.L <completion>,R0 / JMP @R0` with `LDS.L @R15+,PR` in the **delay slot** — its
+   completion RTS returns straight to the dispatcher. v5's plain `JSR` wrapper therefore
+   leaked its 28-byte frame on every command: stack exhaustion at ~2,300 ticks, wedge at
+   state `$000C` with both SH2s idle (measured: healthy cycling until ~frame 200, then
+   degradation exactly when the ~64 KB stack walked off). v5.1 redirects PR
+   (`LDS cont,PR` before each `JSR`) so the completion's RTS lands back in the wrapper —
+   stack-safe.
+2. **Savestate loading wipes all SDRAM-side patches** (verified by direct reads after
+   load: table[2], detour, gate all stock). The VR60-005 fixture therefore cannot
+   exercise any SDRAM-patched build; v5+ must be measured from organic racing.
+   Additionally, the 68K-only leftover (swap hook) alone deadlocks on that fixture: it
+   consumes the savestate's leftover done bit that the V-INT `$0054` gate needs, and
+   with no in-flight render to produce a fresh done the state machine locks at `$000C`
+   (state 12 = the swap-wait state: display handler + `$FF0008=$54` retry).
+3. **The done-bit consumer model is fragile at boundaries.** Stock survives done-bit
+   shortfalls only because a render is always in flight; any consumer that steals a
+   done bit without a guaranteed future producer can deadlock the state machine.
+
+v5.1 organic (autoplay) measurement: the machine stays healthy through at least ~2,300
+frames, reaches racing, and the **Master runs at ~306K cycles/frame (80% —
+double-rendering is really happening**, vs 38% stock) — but the state machine degrades
+(`$C87E` parked at 0; the 68K spends the stretched tick inside `mars_dma`'s unbounded
+`.wait_ack`, since the ACK arrives only at completion of the now ~2x-long wrapper run)
+and the captured window shows a frozen picture (1 distinct hash over 360 frames). No
+extra displayed pictures yet.
+
+**Next unit (v5.2):** diagnose the freeze in situ — capture an organic savestate ON the
+v5.1 ACTIVE build (debugger `joypad` plus a menu-navigation timeline, or extract the
+frontend's autoplay input recipe), then inspect COMM/phase/window state at the freeze.
+Likely fixes: (a) the wrapper must set the COMM1 ACK bit early (stock handlers ACK
+before rendering — verify where) so the 68K's `.wait_ack` does not serialize the tick;
+(b) verify the parity flip actually alternates render pages (compare both DRAM pages
+before/after a render); (c) confirm the V-INT `$0054` swap sees the wrapper's second
+done bit.

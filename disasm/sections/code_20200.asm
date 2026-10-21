@@ -731,8 +731,15 @@ vdp_wait_test:                   ; $02050C
         dc.w    $0490        ; $020782
         dc.w    $0600        ; $020784
         dc.w    $08A0        ; $020786
+; VR60 M2 v5: table[2] (cmd $02) points at the double-render wrapper in
+; expansion ROM. Ordinary builds keep the stock handler $06000CFC.
+        ifd     VR60_M2_RERENDER
+        dc.w    $0230        ; $020788  -> SH2 $02305000 (m2_cmd02_wrapper)
+        dc.w    $5000        ; $02078A
+        else
         dc.w    $0600        ; $020788
         dc.w    $0CFC        ; $02078A
+        endif
         dc.w    $0600        ; $02078C
         dc.w    $0CC4        ; $02078E
         dc.w    $0600        ; $020790

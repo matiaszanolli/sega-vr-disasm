@@ -133,7 +133,28 @@
 ; hw_init_short: Hardware Register Init (28 bytes: $0243F0-$02440B)
 ; Initializes hardware registers based on condition
 ; ============================================================================
+; VR60 M2 v5: the completion entry at $060043FC (word $0243FC, the second
+; $D105) is detoured to m2_completion_gate at SDRAM $06004900 by BRA $A280.
+; The displaced MOV.L is replicated inside the gate; the original delay-slot
+; word $E000 stays. Ordinary builds keep the pristine generated include.
+        ifd     VR60_M2_RERENDER
+        dc.w    $D106        ; $0243F0
+        dc.w    $8410        ; $0243F2
+        dc.w    $C880        ; $0243F4
+        dc.w    $8901        ; $0243F6
+        dc.w    $D105        ; $0243F8
+        dc.w    $8510        ; $0243FA
+        dc.w    $A280        ; $0243FC  <- $D105: BRA +$280 to $06004900 gate
+        dc.w    $E000        ; $0243FE  (delay slot: MOV #0,R0 — kept)
+        dc.w    $2100        ; $024400
+        dc.w    $D105        ; $024402
+        dc.w    $6010        ; $024404
+        dc.w    $CB01        ; $024406
+        dc.w    $000B        ; $024408
+        dc.w    $2100        ; $02440A
+        else
         include "sh2/generated/hw_init_short.inc"
+        endif
 ; Literal pool for hw_init_short ($02440C-$02441A)
         dc.w    $2000        ; $02440C: control reg high ($20004000)
         dc.w    $4000        ; $02440E: control reg low
@@ -737,6 +758,13 @@
         dc.w    $030C        ; $0248FA
         dc.w    $02E8        ; $0248FC
         dc.w    $02C8        ; $0248FE
+; VR60 M2 v5: m2_completion_gate occupies $024900-$02491F (reciprocal-table
+; blob, never accessed during racing — census-verified). Ordinary builds
+; keep the pristine table words.
+        ifd     VR60_M2_RERENDER
+        include "sh2/generated/m2_completion_gate.inc"
+        dcb.b   ($024944 - *), $FF      ; keep the blob byte-neutral
+        else
         dc.w    $02AA        ; $024900
         dc.w    $028F        ; $024902
         dc.w    $0276        ; $024904
@@ -771,6 +799,7 @@
         dc.w    $0129        ; $02493E
         dc.w    $0124        ; $024940
         dc.w    $011F        ; $024942
+        endif
         dc.w    $011A        ; $024944
         dc.w    $0115        ; $024946
         dc.w    $0111        ; $024948

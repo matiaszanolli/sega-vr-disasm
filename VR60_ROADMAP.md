@@ -192,6 +192,13 @@ alone (closable by partial Master offload); 60 FPS ≈ 174% of the two-CPU per-f
 (~5× with wait charges)** — M4 must both redistribute to the Master and cut per-picture
 cost 2–3×. Still open in M1: per-stage breakdown (which routines make up the Slave's
 892K/tick and the Master's 439K), 68K busy/idle split, second-fixture reproduction.
+**Tooling finding (2026-10-21):** `VRD_PROFILE_PC` emitted an empty log on both cores, and
+`tools/libretro-profiling/libretro_vrd_profiling_v3_pc.patch` is truncated mid-hunk at line
+113, so `build_with_68k_profiling.sh` cannot apply it — the historical March PC-profile path
+is broken on this tree. The per-stage census should instead reuse the repaired Q-028
+observer (source-span attribution across all three CPUs, session-26276-PASS tooling;
+sanctioned for reuse by D-2) as a bounded 400-frame-class run, or a fresh profiling patch
+must be written and reviewed. Do not apply the stale v3 patch to the canonical core tree.
 
 ### M2 — interpolated re-render prototype (A-1, on the correct 1P path)
 

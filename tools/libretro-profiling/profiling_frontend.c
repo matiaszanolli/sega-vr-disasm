@@ -757,6 +757,9 @@ static bool run_emulated_frame(void) {
             uint32_t i;
             for (i = 0; i < rt_len; i++) v = (v << 8) | b[i];
             fprintf(rt_file, "%u,%lu\n", current_frame, v);
+            /* Row-at-a-time flush: a crash later in the process (e.g. a core
+             * teardown defect) must not eat the whole trace. */
+            fflush(rt_file);
         }
     }
     if (fp_file && fp_buf && (current_frame % fp_every) == 0) {

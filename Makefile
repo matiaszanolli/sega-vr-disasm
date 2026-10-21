@@ -16,6 +16,7 @@ TOOLS_DIR = tools
 ORIGINAL_ROM = Virtua Racing Deluxe (USA).32x
 OUTPUT_ROM = $(BUILD_DIR)/vr_rebuild.32x
 HOOK_ROM = $(BUILD_DIR)/vr60_hook_live.32x
+M2_ROM = $(BUILD_DIR)/vr60_m2_rerender.32x
 LEGACY_DEFAULT_ROM = $(BUILD_DIR)/vr60_legacy_default.32x
 CONTROL_ROM = $(BUILD_DIR)/vr60_control_bypass.32x
 CONTROL_REFERENCE_ROM = $(BUILD_DIR)/vr60_live_reference.32x
@@ -144,7 +145,7 @@ ASMFLAGS = -Fbin -m68000 -no-opt -spaces -quiet
 M68K_SRC = $(DISASM_DIR)/vrd.asm
 VR60_1P_HOOK_SITE_SRC = $(DISASM_DIR)/modules/68k/game/scene/game_frame_orch_013.asm
 VR60_1P_STAGING_HOOK_SRC = $(DISASM_DIR)/modules/68k/sh2/vr60_1p_staging_hook.asm
-.PHONY: all control-rom hook-rom mode0-roms mode0-default-verify mode1-roms mode1-runtime-tools mode1-gate-validate mode2-roms mode2-gate-validate q023-mailbox-roms q026-player-roms q026-runtime-tools q026-runtime-validate q027-cmd3f-roms q027-runtime-tools q027-runtime-validate q028-renderer-probe-roms q020-cmdint-probe q020-runtime-tools clean disasm tools test profile-frame profile-pc
+.PHONY: all control-rom hook-rom m2-rom mode0-roms mode0-default-verify mode1-roms mode1-runtime-tools mode1-gate-validate mode2-roms mode2-gate-validate q023-mailbox-roms q026-player-roms q026-runtime-tools q026-runtime-validate q027-cmd3f-roms q027-runtime-tools q027-runtime-validate q028-renderer-probe-roms q020-cmdint-probe q020-runtime-tools clean disasm tools test profile-frame profile-pc
 
 # ============================================================================
 # Main targets
@@ -180,6 +181,15 @@ control-rom: $(CONTROL_ROM_MANIFEST)
 # two-JSR pair; only this target installs the VR60 1P staging hook).
 hook-rom: $(HOOK_ROM)
 	@echo "==> VR60 live-hook (opt-in) ROM ready: $(HOOK_ROM)"
+
+# M2 validation-only ACTIVE build: state-4 camera-interpolated re-render
+# (Roadmap v2 M2; ordinary default = CONTROL and stays byte-identical).
+m2-rom: $(M2_ROM)
+	@echo "==> VR60 M2 ACTIVE ROM ready: $(M2_ROM)"
+
+$(M2_ROM): $(M68K_SRC) sh2-assembly $(VR60_1P_HOOK_SITE_SRC) $(VR60_1P_STAGING_HOOK_SRC) | dirs
+	@echo "==> Assembling VR60 M2 re-render ACTIVE ROM..."
+	$(ASM) $(ASMFLAGS) -D VR60_MODE0_ONLY=1 -D VR60_M2_RERENDER=1 -o $@ $(M68K_SRC)
 
 $(HOOK_ROM): $(M68K_SRC) sh2-assembly $(VR60_1P_HOOK_SITE_SRC) $(VR60_1P_STAGING_HOOK_SRC) | dirs
 	@echo "==> Assembling opt-in VR60 live-hook ROM..."
@@ -3766,6 +3776,7 @@ help:
 	@echo "  all                  - Build the promoted mode-0 ACTIVE ROM from sections/"
 	@echo "  control-rom          - Build and verify the historical VR60-011 control pair"
 	@echo "  hook-rom             - Build the opt-in VR60 live-hook ROM (D-1: default is stock)"
+	@echo "  m2-rom               - Build the VR60 M2 re-render ACTIVE ROM (validation only)"
 	@echo "  mode0-roms           - Rebuild and verify the accepted mode-0 evidence pair"
 	@echo "  mode0-default-verify - Prove the ordinary default equals accepted ACTIVE"
 	@echo "  q023-mailbox-roms    - Build/verify the inactive cmd-$3F mailbox pair"

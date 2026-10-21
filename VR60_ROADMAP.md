@@ -234,6 +234,18 @@ and lerps by a COMM phase word — zero 68K cost, small expansion-ROM handler).
 Acceptance: logic chronology gates identical to control; video shows distinct valid pictures;
 no COMM/cache hazards (all existing COMM rules apply); ACTIVE/CONTROL pair + archive.
 
+**M2 v1 built and measured 2026-10-21** — design, code and results in
+[analysis/VR60_M2_INTERPOLATED_RERENDER.md](analysis/VR60_M2_INTERPOLATED_RERENDER.md).
+The state-4 hook mechanism works exactly as designed (fail-safe gates, exact 20 Hz tick,
+state cycle intact, CONTROL byte-identical), but cadence stayed 20.0/sec because the
+A-2 "camera buffer" premise is dead on the 1P path: `$FF6100`'s camera words are constant
+or slow (measured), so the averaged camera equals the current camera and render #2 is
+byte-identical. **M2 v2 prerequisite:** find the real 1P camera source (a bounded
+observer capture filtered to SDRAM `$0600C100-$0600C1FF` writes identifies the producer
+PC) before writing more interpolation code. Also recorded: a host-side core teardown
+defect (SekFinishIdleDet segfault after running newly-extended code; artifacts now survive
+via row-at-a-time trace flushing) and an m68k_disasm.py MOVEM-display bug.
+
 ### M3 — steady 30 FPS gate
 
 M2 plus the pacing scheduler (picture every 2nd vertical blank, accumulator phase) plus

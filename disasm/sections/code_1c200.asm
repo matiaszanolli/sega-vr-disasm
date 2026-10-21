@@ -108,4 +108,13 @@
         endif
         endif
 
+; --- VR60 M2 v1: state-4 camera-interpolated re-render (validation-only) ---
+; Ordinary default leaves this interval as the original $FF padding.
+        ifd     VR60_M2_RERENDER
+        dcb.b   ($01CC00-*),$FF
+        assert  *=$01CC00,"M2 hook must start at file $01CC00"
+        include "modules/68k/sh2/vr60_m2_state4_rerender.asm"
+        assert  *<=$01E200,"M2 hook must fit before file $01E200"
+        endif
+
         dcb.b   ($01E200-*),$FF

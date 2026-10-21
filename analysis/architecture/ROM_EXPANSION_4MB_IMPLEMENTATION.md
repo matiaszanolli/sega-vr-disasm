@@ -161,18 +161,30 @@ starting audio: 44100 len: 735 stereo: 1, pal: 1
 
 ## Memory Map Implications
 
+> **Corrected 2026-10-06** (cross-checked against md32x-book
+> `32x/architecture.md` and the hardware manual): this block previously
+> contained three errors — it claimed the 68K cannot reach the fourth
+> megabyte at all, called $02000000 the cache-through view, and placed the
+> expansion space at $023F0000 (64 KB, contradicting the 1 MB claim and this
+> document's own line 65).
+
 ### 68K Perspective
 ```
 68K Address Space
-$000000-$2FFFFF    ROM (3MB original game code)
-$300000-$3FFFFF    NOT ACCESSIBLE (outside 68K ROM window)
+$000000-$2FFFFF    Cartridge in Mega Drive layout — only while RV = 1
+$880000-$8FFFFF    Cartridge $000000-$07FFFF (fixed 512KB window, always)
+$900000-$9FFFFF    One 1MB bank of the cartridge via $A15104 (bank set);
+                   bank 3 = cartridge $300000-$3FFFFF — the expansion megabyte
+                   IS reachable from the 68K through this window (RV = 0)
 ```
 
 ### SH2 Perspective
 ```
-SH2 Address Space (ROM Cache-Through @ 0x02000000)
-$02000000-$023EFFFF    Original game code (3MB)
-$023F0000-$023FFFFF    NEW expansion space (1MB) ← Ready for code injection
+SH2 Address Space (ROM cached view @ $02000000; cache-through is $22000000)
+$02000000-$022FFFFF    Original game code (3MB)
+$02300000-$023FFFFF    NEW expansion space (1MB) ← Ready for code injection
+                        (the 68K reaches the same bytes at $900000-$9FFFFF
+                         with bank 3 selected)
 ```
 
 ---

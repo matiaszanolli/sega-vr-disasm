@@ -56,7 +56,7 @@
 ;   0x301300-0x30148F  coord_transform_batched (388 bytes)   — ACTIVE  (S-6 Phase B, trampolines $02338A-$02349F)
 ;   0x301490-0x3014FF  Free (padding to cmd $3F)
 ;   0x301500-0x3016AB  cmd3f_vr60_gameframe (428 bytes)       — BUILT/JT-INSTALLED; 1P trigger disabled
-;   0x3016B0-0x30175F  cmd3e_entity_transfer (176 bytes)      — BUILT; 1P modes 0/1 enabled, mode 2 disabled
+;   0x3016B0-0x30175F  cmd3e_entity_transfer (168 bytes + 8B pad) — BUILT; 1P modes 0/1 enabled; mode >=2 rejected (marker 3); R0/R1-only register contract, TE lifecycle + cache purge fixed 2026-10-06 (auditor APPROVED)
 ;   0x301760-0x3017AF  physics_divide (80 bytes)              — BUILT; dormant in current 1P
 ;   0x3017C0-0x301B33  physics_group1 (884 bytes)             — BUILT; dormant in current 1P
 ;   0x301B40-0x301D2F  physics_group2_accel (496 bytes)       — BUILT; dormant in current 1P
@@ -457,7 +457,7 @@ cmd3f_vr60_gameframe:
         endif
 
 ; ============================================================================
-; VR60 ENTITY TRANSFER HANDLER: 0x3016B0 — BUILT; 1P MODES 0/1 ENABLED
+; VR60 ENTITY TRANSFER HANDLER: 0x3016B0 — BUILT; 1P MODES 0/1; R0/R1-ONLY (2026-10-06)
 ; ============================================================================
 ; Configures SH2 DMAC channel 0 to receive 256 bytes of player entity data
 ; from the 68K via DREQ FIFO. Data lands at $0600F20C (entity working copy).
@@ -466,7 +466,7 @@ cmd3f_vr60_gameframe:
 ;
 ; See: disasm/sh2/expansion/cmd3e_entity_transfer.asm for source
 ;
-        dcb.b   ($3016B0 - *),$FF      ; Pad to 0x3016B0 (cmd $3F = 428B; cmd $3E is 176B and fits before $301760)
+        dcb.b   ($3016B0 - *),$FF      ; Pad to 0x3016B0 (cmd $3F = 428B; cmd $3E is 168B and fits before $301760)
 cmd3e_entity_transfer:
         include "sh2/generated/cmd3e_entity_transfer.inc"
 

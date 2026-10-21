@@ -98,7 +98,28 @@ Poll: MOV.L @(48,PC),R1   ; R1=$20004024 (COMM2 address)
 
 ## 5. Rendering Pipeline Sequencing
 
-**Both rendering pipelines run on the Slave SH2 only.**
+**CORRECTED 2026-10-06 (md32x-book discrepancy 28).** This section previously
+claimed "Both rendering pipelines run on the Slave SH2 only" and then
+contradicted itself. Both claims are retracted, and the "Key insight" below —
+that a Master call into shared SDRAM "executes on the Slave's instruction
+pipeline" — was a hardware impossibility: **a routine runs on the CPU that
+calls it**, whatever memory the code sits in, and the on-chip SRAM at
+$C0000000 is per-CPU. Verified from the dispatch tables themselves:
+
+- **Master** (COMM0 → table $06000780): handlers $04/$05 run the entity
+  transform pipeline ($06000DC8, 36 entities), the entity loop ($060024DC),
+  display-list init ($060032D4), and the SRAM copy/context setup for
+  Pipeline 1 — on the **Master** (per
+  [SH2_COMMAND_HANDLER_REFERENCE.md](sh2-analysis/SH2_COMMAND_HANDLER_REFERENCE.md)).
+- **Slave** (COMM2 → table $060005C8, 8 handlers incl. $060039F0): the
+  Huffman renderer ($06004AD0) and the frame-buffer span writers
+  ($06004274/$060042AC write $24000000 in 28-row span loops).
+- **Still open**: which CPU runs main_coordinator ($06003024) and the 1748B
+  SRAM routine end-to-end. The old per-routine attributions below (and the
+  S-6 hotspot percentages) were collected before this correction and must be
+  re-profiled per CPU before any pipeline-overlap work. A clean retail ROM
+  (MD5 72b1ad0f…) is the final arbiter — ours carries injected words from
+  $0206A4 on.
 
 ### Pipeline 1: On-Chip SRAM ($C0000000)
 
@@ -108,6 +129,9 @@ Poll: MOV.L @(48,PC),R1   ; R1=$20004024 (COMM2 address)
 - **Batch processing:** 36 entities/frame in 3 batches (4 + 8 + 24)
 - **Per-entity flow:** Load entity state (52B) to SRAM $C0000740, JSR `$C0000000`, loop
 - **Performance:** Zero wait states, zero cache misses — **untouchable**
+- **CPU note:** $C0000000 is the *calling* CPU's own on-chip SRAM; each SH-2
+  has its own copy of this area, so "who runs this routine" is decided by
+  who copies it in and calls it (see open point above).
 
 ### Pipeline 2: SDRAM Cache
 
@@ -123,18 +147,17 @@ Poll: MOV.L @(48,PC),R1   ; R1=$20004024 (COMM2 address)
         → span_filler_short ($0600358A) — 8% hotspot
   ```
 - **Sequencing:** Runs AFTER Pipeline 1 in the same frame
+- **CPU note:** hotspot percentages are historical and were not collected
+  per-CPU; re-profile before attributing them.
 
 ### How They're Triggered
 
-During racing, the per-frame cycle is:
+During racing, the per-frame cycle:
 1. 68K writes COMM0 ($01/$02) → Master dispatches
-2. Master handler calls entity loop `$060024DC` (Pipeline 1 on Slave via SRAM)
-3. Master handler calls main_coordinator `$06003024` (Pipeline 2 on Slave via SDRAM)
+2. Master handler calls entity loop `$060024DC` (Pipeline 1 geometry — runs on the **Master**)
+3. Master handler calls main_coordinator `$06003024` (Pipeline 2 — CPU attribution open)
 4. Master handler signals completion via COMM1_LO bit 0
-
-**Key insight:** "Master handler" here means the code dispatched by the Master's poll loop, but the actual rendering (both pipelines) executes on the **Slave SH2's instruction pipeline**. The Master and Slave share the same SDRAM address space — when the Master "calls" `$060024DC`, it's the Slave that fetches and executes that code.
-
-**Correction:** Based on profiling, the Master is 0-36% utilized while the Slave is 78%. The Master's handlers ARE dispatched by the Master's poll loop, but the rendering call chain runs on whichever CPU's dispatch loop invoked it. Handler $04/$05 (rendering) run on the **Master** CPU according to the jump table at $06000780, but they call into code that may delegate to Slave via shared SDRAM.
+5. The Slave's COMM2 dispatch and the Huffman/span chain run on the **Slave**, triggered independently by the 68K (and via Master COMM2 handshakes, e.g. $0600441C)
 
 ---
 

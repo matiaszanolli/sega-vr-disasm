@@ -283,9 +283,16 @@ call graphs and register analysis, see
 
 ### Slave SH2 Interleaving
 
-The Slave SH2 runs the 3D pipeline but also checks COMM7 between operations
+**Corrected 2026-10-06 (md32x-book discrepancy 28):** the Slave does NOT run
+"the 3D pipeline" alone — the Master's handlers $04/$05 run the transform
+pipeline, entity loop, and display-list init (see
+SLAVE_SH2_DISPATCH_ARCHITECTURE.md §5), while the Slave's COMM2 chain carries
+the Huffman renderer and frame-buffer span work. Which CPU runs
+main_coordinator and the 1748B SRAM routine end-to-end is still open.
+Within the Slave's own work, it also checks COMM7 between operations
 (at `inline_slave_drain`, runtime SDRAM `$06000608`, ROM image offset `$020608`). When `sh2_cmd_27` pixel work arrives,
-the Slave processes it between 3D pipeline stages, achieving 78% utilization.
+the Slave processes it between its own pipeline stages (the 78% utilization
+figure is historical and was not collected per-CPU).
 
 ---
 

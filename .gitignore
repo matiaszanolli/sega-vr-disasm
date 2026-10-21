@@ -109,3 +109,5 @@ analysis/agent-scratch/
 
 # Blog posts
 BLOG_*.md
+tools/libretro-profiling/mcx_frontend
+tools/libretro-profiling/vrd_fe

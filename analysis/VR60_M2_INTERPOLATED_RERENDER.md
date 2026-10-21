@@ -83,12 +83,39 @@ to the 8-byte selector site (`4EF9 0001CC00 4E71` at `$004D08`) and the module a
 
 ### v2 prerequisite: find the real 1P camera source
 
-The renderer consumes a camera descriptor at SDRAM `$0600C100` (state base `$0600CA00`,
-per 5F-1B) — but its 68K-side producer in 1P is NOT `$FF6100`. Next measurement before any
-v2 code: a bounded Q-028 observer capture filtered to writes in `$0600C100–$0600C1FF`
-identifies the writing PC (68K DMA block copy vs SH2-side derivation), and a per-frame
-watch of those SDRAM words establishes the true per-tick camera fields. Until then, do not
-guess the interpolation target.
+**Answered 2026-10-21 from the existing census log** (no new capture): the Master SH2
+writes a constant chase-camera matrix at `$0600CA00-$0600CAFC` once per tick (every value
+identical across 20 ticks — the camera is car-relative and static), and the DREQ-delivered
+scaffold at `$0600C100+` is near-static. The per-tick DYNAMIC render inputs are **~50 words
+in `$0600C200-$0600C600`** (68K WRAM `$FF6200-$FF65FF`): per-entity world coordinates
+stepping smoothly (~±$45/tick) every tick, with the slow counters (`$0600C8DC/$C8DE/$C89A`)
+outside that window. Averaging the whole 1 KB window is therefore self-selecting.
+
+### v2/v3/v4 results (2026-10-21)
+
+- **v2** (in-place window averaging, prev at `$FF6B40`): wedged instantly — state stuck at
+  `$000C`, frozen picture. **v3** (restore-after-DMA): same wedge. Root cause: cold start —
+  the prev buffer began as zeros, so the first tick halved every coordinate.
+- **v4** (cold-start init `prev := win`; mutate only when submitting; restore after the
+  synchronous push): **healthy** — state cycle exactly 120/120/120 across 0/4/8, cadence
+  20.2/sec identical to stock, no corruption. But cadence still 20.2/sec.
+- **Measured wall:** hook-internal counters (`$FF6B3A` swap-gate hits, `$FF6B3C`
+  submissions) both read **1 after 420 frames** — the only COMM1_LO done-bit seen at
+  state 4 was the leftover from the savestate. Render #1 (submitted at state 0) never
+  completes by mid-frame-2: it spans ~2.3 frame-equivalents (M1), finishing during frame
+  3 where V-INT `$0054` consumes the bit. **A done-gated mid-tick re-render cannot fire.**
+
+### v5 direction (next session)
+
+Drop the done-gate for the *submission* (keep COMM0-idle only — COMM0_HI clears when the
+Master accepts the command, quickly): at state 4 submit render #2 with the interpolated
+window while render #1 still runs — the two renders pipeline (the Slave's 43% poll-idle
+and the Master's slack absorb some of the overlap), each completion sets the done bit,
+and swap points must then consume two done-bits per tick (V-INT `$0054` plus one inline
+swap gated on done). If the overlap saturates the SH2s, ticks degrade to stock cadence —
+the fail-safe shape stays. This needs a fresh design pass (buffer targeting of two
+in-flight renders is the hard part: the renderer's back-buffer selection must alternate
+per render, which may follow FS at submission time — verify before coding).
 
 ### Instrument/tooling findings (2026-10-21)
 

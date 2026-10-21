@@ -219,3 +219,45 @@ before rendering — verify where) so the 68K's `.wait_ack` does not serialize t
 (b) verify the parity flip actually alternates render pages (compare both DRAM pages
 before/after a render); (c) confirm the V-INT `$0054` swap sees the wrapper's second
 done bit.
+
+### v5.2–v5.4 results (2026-10-21, fourth session) — the full-handler path is dead
+
+Fixes applied and verified along the way:
+
+- **Phase word → COMM3 low** (`$20004027`): the old SDRAM phase at `$0600B7FE` was
+  written by organic play (`$FFF4` observed) — SDRAM "gaps" are fixture-specific; a COMM
+  register cannot be silently scene-allocated (census: COMM3–6 untouched in racing).
+- **Prev/snap snapshots → `$2601E000`/`$2601E400`** (upper-SDRAM census gaps).
+- **`MOV #imm8` sign-extends**: `mov #255,r4` loaded **-1**, and the interpolation loop
+  walked the entire address space writing averaged garbage (COMM registers included) —
+  the v5.1-era freeze and Slave crash. Loop counts must stay ≤ 127 (pair-unroll used).
+- Interpolation made delta-classified (v5.3): only words with |t−p| ≤ `$800` are
+  averaged; 0↔1 words flip; everything else is kept.
+
+**Bisection of the remaining abort** (organic savestate captured ON the ACTIVE build —
+the debugger `joypad` menu timeline reproduces the autoplay recipe):
+
+- Second render disabled (cold path only): **machine fully healthy** at the old freeze
+  point — Master in its dispatch poll, Slave delaying. The wrapper's entry, PR-hijack,
+  stack discipline, snapshot, and completion are all proven safe.
+- Second render enabled, flip disabled, conservative interp: **same abort** —
+  `BRA`-to-self at `$06000330` with R14 on the last batch-3 record (`$0600C59C`).
+- v5.4 (entry snapshot + post-render restore of the whole descriptor window): **same
+  abort**. The stock handler rewrites record fields in place (measured: 2,268 Master
+  writes into `$0600C200-$C5FF` from the record loop), and restoring them is not
+  enough.
+
+**Root cause (measured): the cmd `$02` handler is a one-shot consumer of ~103 KB of
+SDRAM working state** — the Master's racing write set spans 403 pages
+(`$0600C000-$CF00` block transforms, `$0600D800-$E900`, the `$0601CB70-$201C0`
+descriptor build area, `$06018000-$1BFFF` geometry staging, `$06010000-$11600` arrays,
+`$0600F400`/`$0600FF00` hot zones). A second invocation without a fresh DREQ push walks
+consumed state into the record loop's abort guard. Snapshotting ~100 KB per tick is not
+viable.
+
+**Decision (M2 pivot):** the second picture cannot come from re-running the full stock
+handler. M2's remaining options are (a) parameterize the existing pipeline to emit two
+pictures per handler run (page/phase per pass — M4-grade renderer surgery, informed by
+the now-complete write-set map), or (b) accept the interpolated frame as a quality
+supersample at 20/sec and treat extra cadence as M4's problem. The v5.4 wrapper, gate,
+and tooling remain in-tree as the working substrate for (a).

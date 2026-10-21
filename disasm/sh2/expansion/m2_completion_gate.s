@@ -25,7 +25,7 @@
 
 m2_completion_gate:
         mov.l   G_phase,r0
-        mov.w   @r0,r0
+        mov.b   @r0,r0
         cmp/eq  #2,r0
         bt      gate_skip
         nop
@@ -41,6 +41,6 @@ far_resume:
         nop
 
         .align 2
-G_phase:        .long 0x2600B7FE
+G_phase:        .long 0x20004027        /* COMM3 low */
 G_comm0:        .long 0x20004020
 G_body:         .long 0x06004400

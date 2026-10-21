@@ -51,6 +51,21 @@ m2_cmd02_wrapper:
         mov.l   r6,@-r15
         mov.l   r7,@-r15
 
+        /* --- entry snapshot: the window is fresh (DREQ pushed before the
+         * dispatch); preserve the pre-render state because the stock
+         * handler destructively rewrites record fields in place (measured:
+         * ~2.3k Master writes from the record loop per window). --- */
+        mov.l   L_win,r1
+        mov.l   L_snap,r2
+        mov     #127,r4
+entry_snap:
+        mov.l   @r1+,r0
+        mov.l   r0,@r2
+        add     #4,r2
+        dt      r4
+        bf/s    entry_snap
+        nop
+
         /* --- render #1: stock handler + stock completion, PR -> cont1 --- */
         mov.l   L_cont1,r0
         lds     r0,pr
@@ -58,9 +73,21 @@ m2_cmd02_wrapper:
         jsr     @r0
         nop
 cont1:
+        /* --- restore the pre-render window (undo the destructive pass) --- */
+        mov.l   L_win,r1
+        mov.l   L_snap,r2
+        mov     #127,r4
+restore_loop:
+        mov.l   @r2+,r0
+        mov.l   r0,@r1
+        add     #4,r1
+        dt      r4
+        bf/s    restore_loop
+        nop
+
         /* --- cold start? phase must be exactly 1 or 2 to be warm --- */
         mov.l   L_phase,r0
-        mov.w   @r0,r1
+        mov.b   @r0,r1
         mov     #1,r2
         cmp/eq  r2,r1
         bf      not_warm1
@@ -76,53 +103,126 @@ not_warm1:
         nop
 not_warm2:
         mov     #1,r1
-        mov.w   r1,@r0                 /* phase = 1 */
-        mov.l   L_win,r1
-        mov.l   L_prev,r2
-        mov     #127,r4
-snap_loop:
-        mov.l   @r1+,r0
-        mov.l   r0,@r2
-        add     #4,r2
-        dt      r4
-        bf/s    snap_loop
-        nop
-        bra     restore
+        mov.b   r1,@r0                 /* phase = 1 */
+        bra     rotate                  /* no second render on the first tick */
         nop
 
 warm:
-        /* --- interpolate window + rotate snapshot + flip parity words --- */
+        /* --- conservative interpolation of the dynamic window ---
+         * Rule per word (t = window, p = previous tick):
+         *   d = t - p (signed)
+         *   d == +1 or -1, and t is 0 or 1       -> page-parity word: flip
+         *   |d| <= $800                          -> coordinate: average (t+p)/2
+         *   otherwise (incl. d == 0)             -> keep t unchanged
+         * The v5.2 blind average corrupted type/dispatch fields (big one-tick
+         * deltas) and drove the stock record loop into its abort spin at
+         * $06000330 with R14 on the last record — words must be classified
+         * by delta magnitude, not averaged wholesale. */
         mov.l   L_win,r1
         mov.l   L_prev,r2
-        mov     #255,r4                /* 256 words */
+        mov     #-1,r5                  /* constant: d == -1 test */
+        mov     #8,r6
+        shll8   r6                      /* r6 = $800 threshold */
+        mov     #127,r4                 /* 128 pairs = 256 words (imm8 is
+                                          sign-extended: never use #>127) */
+
 word_loop:
         mov.w   @r1,r0                 /* t = win[i] */
-        mov.w   @r2,r3                 /* p = prev[i] */
-        mov.w   r0,@r2                 /* prev[i] = t */
-        xor     r3,r0                  /* t ^ p */
-        cmp/eq  #1,r0
-        bf      do_interp
-        nop
-        mov.w   @r2,r0                 /* t again */
-        cmp/eq  #0,r0
-        bt      do_flip
-        nop
-        cmp/eq  #1,r0
-        bf      do_interp
-        nop
-do_flip:
-        xor     #1,r0                  /* 0<->1 */
-        mov.w   r0,@r1
-        bra     word_next
-        nop
-do_interp:
-        mov.w   @r2,r0                 /* t */
         exts.w  r0,r0
-        exts.w  r3,r3                  /* p */
+        mov.w   @r2,r3                 /* p = prev[i] */
+        exts.w  r3,r3
+        mov.w   r0,@r2                 /* prev[i] = t */
+        sub     r3,r0                  /* d = t - p */
+        cmp/eq  #1,r0
+        bt      pchk_a
+        nop
+        cmp/eq  r5,r0
+        bt      pchk_a
+        nop
+        cmp/pl  r0                     /* d >= 0 ? */
+        bf      dneg_a
+        nop
+        cmp/gt  r6,r0                  /* d > $800 ? */
+        bf      average_a
+        nop
+        bra     keep_a
+        nop
+dneg_a:
+        neg     r0,r0                                      /* |d| */
+        cmp/gt  r6,r0
+        bf      average_a
+        nop
+        bra     keep_a
+        nop
+pchk_a:
+        /* parity candidate: t must be exactly 0 or 1 */
+        mov.w   @r2,r0
+        cmp/eq  #0,r0
+        bt      doflip_a
+        nop
+        cmp/eq  #1,r0
+        bf      keep_a
+        nop
+doflip_a:
+        xor     #1,r0
+        bra     store_a
+        nop
+average_a:
+        mov.w   @r2,r0                 /* t */
         add     r3,r0
         shar    r0                     /* signed (t+p)/2 */
+store_a:
         mov.w   r0,@r1
-word_next:
+keep_a:
+        add     #2,r1
+        add     #2,r2
+        mov.w   @r1,r0                 /* t = win[i] */
+        exts.w  r0,r0
+        mov.w   @r2,r3                 /* p = prev[i] */
+        exts.w  r3,r3
+        mov.w   r0,@r2                 /* prev[i] = t */
+        sub     r3,r0                  /* d = t - p */
+        cmp/eq  #1,r0
+        bt      pchk_b
+        nop
+        cmp/eq  r5,r0
+        bt      pchk_b
+        nop
+        cmp/pl  r0                     /* d >= 0 ? */
+        bf      dneg_b
+        nop
+        cmp/gt  r6,r0                  /* d > $800 ? */
+        bf      average_b
+        nop
+        bra     keep_b
+        nop
+dneg_b:
+        neg     r0,r0                                      /* |d| */
+        cmp/gt  r6,r0
+        bf      average_b
+        nop
+        bra     keep_b
+        nop
+pchk_b:
+        /* parity candidate: t must be exactly 0 or 1 */
+        mov.w   @r2,r0
+        cmp/eq  #0,r0
+        bt      doflip_b
+        nop
+        cmp/eq  #1,r0
+        bf      keep_b
+        nop
+doflip_b:
+        xor     #1,r0
+        bra     store_b
+        nop
+average_b:
+        mov.w   @r2,r0                 /* t */
+        add     r3,r0
+        shar    r0                     /* signed (t+p)/2 */
+store_b:
+        mov.w   r0,@r1
+keep_b:
         add     #2,r1
         add     #2,r2
         dt      r4
@@ -132,7 +232,7 @@ word_next:
         /* --- render #2: stock handler, completion gated, PR -> cont2 --- */
         mov.l   L_phase,r0
         mov     #2,r1
-        mov.w   r1,@r0
+        mov.b   r1,@r0
         mov.l   L_cont2,r0
         lds     r0,pr
         mov.l   L_orig,r0
@@ -142,7 +242,7 @@ cont2:
         /* --- wrapper completion (phase back to 1) --- */
         mov.l   L_phase,r0
         mov     #1,r1
-        mov.w   r1,@r0
+        mov.b   r1,@r0
         mov.l   L_comm1lo,r1
         mov.b   @r1,r0
         or      #1,r0
@@ -158,6 +258,19 @@ clear_comm0:
         mov     #0,r0
         mov.b   r0,@r1
 
+rotate:
+        /* prev := snap (this tick's originals) for the next interpolation */
+        mov.l   L_snap,r1
+        mov.l   L_prev,r2
+        mov     #127,r4
+rotate_loop:
+        mov.l   @r1+,r0
+        mov.l   r0,@r2
+        add     #4,r2
+        dt      r4
+        bf/s    rotate_loop
+        nop
+
 restore:
         mov.l   @r15+,r7
         mov.l   @r15+,r6
@@ -172,8 +285,9 @@ restore:
         .align 2
 L_orig:         .long 0x06000CFC        /* stock cmd $02 handler (SDRAM) */
 L_win:          .long 0x2600C200        /* dynamic window, cache-through */
-L_prev:         .long 0x2600B400        /* prev snapshot, cache-through */
-L_phase:        .long 0x2600B7FE        /* phase word, cache-through */
+L_snap:         .long 0x2601E000        /* this tick's pre-render snapshot */
+L_prev:         .long 0x2601E400        /* previous tick's originals */
+L_phase:        .long 0x20004027        /* phase byte: COMM3 low — hardware reg, never scene-allocated */
 L_comm1lo:      .long 0x20004023        /* COMM1_LO (done bit 0) */
 L_comm0hi:      .long 0x20004020        /* COMM0_HI (command pending) */
 L_cont1:        .long cont1

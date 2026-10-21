@@ -33,7 +33,7 @@ Consequences:
 |---|---|---|---|
 | Original 68000 physics, AI, collision, and render preparation | Yes | **Yes; authoritative** | Original behavior remains the safety path |
 | 1P hook at `game_frame_orch_013` / `state_disp_004cb8` state 8 | Yes | Yes, about 20 Hz | Hook point confirmed with exact `VRD_CALLER_TRACE` |
-| cmd `$3E` player-entity transfer (mode 0) | Yes | **Enabled; promoted ordinary default** | **Q-020 mode-0 sub-gate passed over all 3 trustworthy lifecycles** |
+| cmd `$3E` player-entity transfer (mode 0) | Yes | **Dormant (D-1, 2026-10-21): ordinary default is the stock loop** | **Q-020 mode-0 sub-gate passed over all 3 trustworthy lifecycles** (evidence pinned to the pre-v2 handler binary; fresh gate run required only if revived) |
 | cmd `$3E` globals transfer (mode 1) | Validation pair only | **Disabled/unreachable in the promoted default** | **Isolated validation-stage PASS:** CMDINT Gate B passed; not promoted and not real-hardware proof |
 | cmd `$3E` AI-entity transfer (mode 2) | Validation pair only | **Disabled/unreachable in the promoted default** | **Isolated validation-stage PASS:** exact first-post-transfer CMDINT/DREQ transport; not persistent ownership, promotion, or real-hardware proof |
 | cmd `$3F` SH2 game-frame pipeline | Yes | **Disabled in the promoted 1P default** | **Q-027 isolated validation-stage PASS:** one bounded COMM0/stock-table `$3F` player-shadow transaction; not the full shared-lane pipeline and not promoted |
@@ -54,7 +54,18 @@ Consequences:
 - `$0600C218` is not the descriptor block read by the per-frame cmd `$02` racing renderer. That renderer consumes the C128/C178/C254 descriptor families. The original 5F-1 bridge specification and its C218 probe conclusion are superseded.
 - The historical “40 FPS achieved / 60 FPS one blocker away” summary does not describe this branch's currently proven 1P state. Earlier interpolation and profiling results remain useful history, but they are not a current acceptance result.
 
-## Current milestone: trustworthy baseline established
+## Current milestone: M0 complete, M1 active
+
+**M0 (re-baseline) completed 2026-10-21.** The ordinary default is now the stock racing loop
+(decision D-1): SHA-256 `229c4595…ca1d1912` (4,128,768 bytes), stock two-JSR pair at file
+`$4D62`, all VR60 hooks dormant in source (`make hook-rom` opts back into the live hook;
+`make control-rom` pair isolation still PASSES). Real-core smoke and a bounded 1P diagnostic
+on the VR60-005 fixture passed: scene stable in `$0088xxxx`, `$C87E` cycling 0/4/8 at exactly
+20 Hz, max stall 1. **The active milestone is M1** — measure one picture end to end with the
+timing core (cadence from video/fingerprints, per-CPU per-stage costs, 68K per-state costs,
+slack map). See Roadmap v2 in `VR60_ROADMAP.md`.
+
+## Historical milestone record (pre-pivot): trustworthy baseline established
 
 **Q-020 mode 0 passed on 2026-07-25.** The exact source-built ACTIVE/STAGE-CONTROL pair ran all
 three immutable VR60-011 lifecycles twice per arm. All 12 fresh runs retained exact accepted

@@ -132,6 +132,25 @@ scopes.
 3. Confirm VR60-011 lifecycle fixtures still characterize the new default (they ran
    hook-bypassed, so no behavioral change is expected); smoke test with `make clean && make all`.
 
+**M0 completed 2026-10-21.** Commits `4feb518` (v2 handler + doc corrections +
+archive cleanup) and `87f5462` (Roadmap v2 pivot). D-1 implemented by inverting the
+`game_frame_orch_013` selector: the ordinary build (`-D VR60_MODE0_ONLY=1`, no hook define)
+assembles the stock `JSR animated_seq_player+10 / JSR object_update` pair; the live hook is
+opt-in via the new `make hook-rom` (`VR60_HOOK_ROM`); the preserved legacy live reference
+gained `-D VR60_HOOK_ROM=1` so it still reproduces a hook-live build. Verified:
+`make clean && make all` → ordinary default SHA-256
+`229c459543c474aa42db8e4f46a1e7f138253811c829789522bff258ca1d1912` (4,128,768 bytes) with
+hook-site bytes `4EBA6976 4EBA691C` at file `$4D62` (stock pair); `make control-rom` still
+PASSES pair isolation (candidate `a77ccaa9…7055b69`, reference `d2a7b71a…fa7e7c8`, identical
+outside the 8-byte site — both differ from the historical 2026-07 hashes only by the v2
+cmd `$3E` handler bytes, as expected); opt-in hook ROM `6f3ebf30…69166`. Real-core smoke:
+the tracked 120-frame debugger script passes (both SH2s live, three address spaces readable,
+state round-trip). Bounded 1P diagnostic on the VR60-005 fixture (held `0x0100`, 360-frame
+warmup + 540-frame window): scene pointer stable in `$0088xxxx` on every window frame,
+`$C87E` cycling 0/4/8 with exactly 180 state-8 frames per 540 (precise 20 Hz tick), longest
+same-state stall 1. The pre-pivot ordinary default `6f2768f2…2523900` remains reproducible
+at commit `87f5462~1`.
+
 ### M1 — measure one picture, end to end (the feasibility cornerstone)
 
 Using the timing core (not stock PicoDrive — its poll-detection makes COMM waits optimistic,

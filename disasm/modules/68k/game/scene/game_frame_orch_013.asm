@@ -54,19 +54,21 @@ game_frame_orch_013:
         move.w  A0,($FFFFC8C0).w                ; $004D5A  update controller_ptr
 .skip_record:
         jsr     race_entity_update_loop(pc); $4EBA $0BDC
-; --- VR60 1P hook / assembly-built control selector (8B for 8B) ---
-; The default live ROM enters the staging hook. `make control-rom` defines
-; VR60_CONTROL_ROM and assembles the original two JSRs instead; this is a
-; source-level isolation build, never a raw ROM patch. Both branches are
-; exactly eight bytes, so every following address remains unchanged.
-        ifd     VR60_CONTROL_ROM
-        jsr     animated_seq_player+10(pc)              ; $4EBA $6976
-        jsr     object_update(pc)                        ; $4EBA $691C
-        else
+; --- VR60 1P hook / assembly-built selector (8B for 8B) ---
+; Default (decision D-1, 2026-10-21): the ordinary build runs the stock
+; two-JSR pair; the VR60 staging hook is opt-in via `make hook-rom`
+; (VR60_HOOK_ROM). The historical `make control-rom` target still defines
+; VR60_CONTROL_ROM, which also selects the stock pair. Source-level isolation
+; only, never a raw ROM patch. Both branches are exactly eight bytes, so every
+; following address remains unchanged.
+        ifd     VR60_HOOK_ROM
 ; Entered via JMP (no return address pushed), so the live hook must exit via
 ; JMP back to game_frame_orch_013_tail, never RTS.
         jmp     vr60_1p_staging_hook                     ; 6B abs.l
         nop                                              ; 2B pad (8B total)
+        else
+        jsr     animated_seq_player+10(pc)              ; $4EBA $6976
+        jsr     object_update(pc)                        ; $4EBA $691C
         endif
 game_frame_orch_013_tail:
         addq.w  #4,($FFFFC87E).w                ; $004D6A  game_state += 4

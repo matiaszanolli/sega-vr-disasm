@@ -1,0 +1,7 @@
+load /home/matias/.picodrive/mds/vr60_control_bypass.mds
+joypad 0x100
+run 420
+timing reset
+run 60
+timing
+quit

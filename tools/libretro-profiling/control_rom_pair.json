@@ -1,7 +1,7 @@
 {
   "candidate_hook_bytes": "4eba69764eba691c",
   "candidate_path": "build/vr60_control_bypass.32x",
-  "candidate_sha256": "6a4c89cffa7df47a946b340d39492df05f2be316c76343cf7e4e932a8ca17672",
+  "candidate_sha256": "a77ccaa9fba5c2d54ab95f8dfd2e80a3a1edf0a4ce5b18ad94901f577a055b69",
   "candidate_size": 4128768,
   "eligible": true,
   "first_outside_hook_difference": null,
@@ -11,7 +11,7 @@
   "reason": "candidate is byte-for-byte equal to the live reference outside the reviewed eight-byte hook delta",
   "reference_hook_bytes": "4ef90001c8b04e71",
   "reference_path": "build/vr60_live_reference.32x",
-  "reference_sha256": "14632a23804b6043921f0e66d3f9ff84cf2ae58c66c04617d933fd7874b93183",
+  "reference_sha256": "d2a7b71a71055cde54c4fc609bc7d4b7aacb1541dd1513d5e64005d99fa7e7c8",
   "reference_size": 4128768,
   "schema": "vrd-vr60-control-rom-pair-v1"
 }

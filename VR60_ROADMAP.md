@@ -174,6 +174,25 @@ per-stage budget stating which stages must shrink, move, or be pipelined for a p
 one (60 FPS) and two (30 FPS) TV frames — or a documented infeasibility that pins the target
 at 30.
 
+**M1 first tranche (2026-10-21),** evidence:
+[analysis/evidence/vr60-m1-picture-budget](analysis/evidence/vr60-m1-picture-budget/README.md).
+Cadence from composited video: default ROM 20.2 pictures/sec (holds `{3: 119, 2: 1, 1: 1}`),
+retail ROM exactly 20.0 (all holds 3) — the stock-loop default reproduces retail exactly,
+and **no mid-tick distinct pictures exist** (H3/Q-6 settled at the cadence level). Per-state
+per-CPU cycles (DRC and interpreter cores agree within 0.1%): 68K ~128K allocated on every
+frame (busy/idle split unmeasured); Master 1,082 / 278,432 / 159,567 on states 0/4/8 (38%
+mean, ~1.85 frame-equivalents of slack per tick); Slave 306,807 / 306,776 / 278,701 (78%
+mean, 2.33 frame-equivalents per tick, busy on every frame). Combined SH2 work ≈ 1.33M
+cycles per tick = 58% of the two-CPUs-three-frames budget — the total has headroom, the
+distribution does not. Memory timing (`VRD_SH2_TIMING=1`, timing core): Master ~115.8K,
+Slave ~166.2K wait cycles charged per frame on top of instruction cycles (real-hardware
+cost the profile log omits); cache hit 98–99%, so cache placement is not the lever.
+Feasibility arithmetic at unchanged per-picture cost: **30 FPS ≈ 17% over the Slave budget
+alone (closable by partial Master offload); 60 FPS ≈ 174% of the two-CPU per-frame budget
+(~5× with wait charges)** — M4 must both redistribute to the Master and cut per-picture
+cost 2–3×. Still open in M1: per-stage breakdown (which routines make up the Slave's
+892K/tick and the Master's 439K), 68K busy/idle split, second-fixture reproduction.
+
 ### M2 — interpolated re-render prototype (A-1, on the correct 1P path)
 
 Add one extra render per tick with camera lerped between the existing snapshots. Prefer the

@@ -2,7 +2,7 @@
 
 Agent briefing for Virtua Racing Deluxe 32X disassembly/reassembly project.
 
-**Last Updated**: July 25, 2026
+**Last Updated**: October 21, 2026
 
 ## Agent Team (v4 — VR60)
 
@@ -23,17 +23,26 @@ roadmap after every session.
 
 ## Current VR60 Integration Status
 
+**Goal (2026-10-21 pivot):** 60 distinct displayed pictures per second in normal 1P racing
+while the 68000 game logic keeps its original ~20 Hz cadence (one step per three vertical
+blanks) and stays behaviorally equivalent. Interpolation smooths rendering only; logic is
+never scaled. The plan of record is Roadmap v2 in `VR60_ROADMAP.md`: M0 re-baseline →
+M1 measure one picture per CPU per stage → M2 interpolated re-render prototype → M3 steady
+30 FPS gate → M4 60 FPS campaign → M5 durability/closure.
+
 Normal 1P uses `state_disp_004cb8`; `state_disp_005020` is 2P split-screen. The 1P
 state-8 hook is valid at about 20 Hz. The exact cmd `$3E` mode-0 transport passed its
-fresh 12-slot lifecycle gate and is the promoted ordinary default. Mode 1 is
-disabled/unreachable and is the next independent validation stage; mode 2 and cmd `$3F`
-are disabled. The 68000 physics, AI, collision, and render-preparation path remains
-authoritative. The former 724-hash acceptance result is retracted because the savestate
-freezes with the hook bypassed.
+fresh 12-slot lifecycle gate and is the promoted ordinary default — until M0 switches the
+ordinary default back to the stock loop (decision D-1) so the display track measures a
+stock-equivalent racing loop. The offload/authority track (modes 1/2 promotion, cmd `$3F`
+shadow, SH2 physics/AI/collision dispatch) is dormant by decision, not "next up"; its
+validated stages stay validated. The 68000 physics, AI, collision, and render-preparation
+path remains authoritative. The former 724-hash acceptance result is retracted because the
+savestate freezes with the hook bypassed.
 
-Do not publish current 40/45 FPS or CPU-budget claims from that fixture. Preserve the
-accepted mode-0 default and validate each later stage independently. `VR60_STATUS.md` is
-authoritative when older documents disagree.
+Do not publish current 40/45 FPS or CPU-budget claims from that fixture. Acceptance for
+render-cadence changes uses logic-equivalence gates, not framebuffer-CRC equality
+(decision D-4). `VR60_STATUS.md` is authoritative when older documents disagree.
 
 ## Build & Test
 
@@ -68,7 +77,8 @@ Build produces `build/vr_rebuild.32x`. Binary compatibility with the original RO
     - **Literal pool sharing**: `MOV.L @(disp,PC),Rn` instructions share literal pools. Before overwriting ANY address in SH2 code, scan the entire section for `$Dnxx` opcodes that resolve to it (see [KNOWN_ISSUES.md](KNOWN_ISSUES.md) §SH2 Literal Pool Sharing).
     - **Test patches in isolation**: Interacting patches hide root causes. Never combine multiple SH2 patches without testing each one alone first (proven in B-006: reverting Patch #2 alone was insufficient).
     - **Verify encodings**: Always verify assembled SH2 opcodes against original ROM bytes with `python3`. Subtle encoding errors (wrong register field, wrong displacement) are invisible until runtime.
-11. **COMM Offload Cost Model** — Synchronous COMM offload is **only viable when computation time >> handshake overhead × call count**. Each COMM round-trip costs ~200-500 68K cycles of polling + register I/O, and COMM0_HI is a global busy flag — every call waits for ALL prior COMM commands to finish. Small functions called frequently (e.g., `angle_normalize`: 8×/frame, ~1,500 cycles native) become **dramatically slower** under COMM dispatch (+23% total 68K time). For small functions, use batching (N inputs per COMM command) or async/pipelined approaches. See [OPTIMIZATION_PLAN.md](OPTIMIZATION_PLAN.md) §Key Lessons.
+    - **Register contract for dispatch handlers (proven 2026-10-06)**: the Master dispatch loop's live state around its `JSR @R0` is not fully mapped (its `$06000468` word is `MOV.B @(1,R8),R0` per VR60_PHASE1_CMD3E_ACK_HANG.md §10.2, but the freeze below could not be narrowed further). Expansion handlers reached from a dispatch loop may clobber **only R0/R1** (plus read R8, use R15 with balanced push/pop). A cmd handler rewrite that used R2–R4 passed build and boot, then froze races at start with the Master executing literal pools — fixed by restoring the R0/R1-only footprint.
+11. **COMM Offload Cost Model** — Synchronous COMM offload is **only viable when computation time >> handshake overhead × call count**. Each COMM round-trip costs ~200-500 68K cycles of polling + register I/O, and COMM0_HI is a global busy flag — every call waits for ALL prior COMM commands to finish. Small functions called frequently (e.g., `angle_normalize`: 8×/frame, ~1,500 cycles native) become **dramatically slower** under COMM dispatch (+23% total 68K time). For small functions, use batching (N inputs per COMM command) or async/pipelined approaches. See [OPTIMIZATION_PLAN.md](OPTIMIZATION_PLAN.md) §Key Lessons. **These figures are PicoDrive-derived and optimistic vs hardware**: PicoDrive freezes a tightly-polling 68K until an SH-2 writes a port (`third_party/picodrive/pico/32x/memory.c`, the `CYCLES_GT(64, ...)` poll heuristic), so real-hardware handshake costs are HIGHER — treat the numbers as lower bounds, not budgets (md32x-book, `32x/communication.md` "Never wait forever").
 
 ## Architecture
 
@@ -97,7 +107,7 @@ disasm/vrd.asm (entry point)
 - **823 68K modules** (736 fully translated, 87 with remaining dc.w — all data, not code)
 - **All SH2 functions** integrated (92 function IDs via 89 .inc files, zero remaining)
 - **Current accepted rate**: no branch-wide 1P FPS result is accepted. Original game-logic cadence remains about 20 Hz; older 40/45 FPS observations are historical.
-- **60 Hz mechanism**: incomplete. It still requires staged SH2 integration, a verified render bridge, authority transfer, collision wiring, and fixed-step scaling.
+- **60 FPS mechanism (2026-10-21 pivot)**: decouple render cadence from the 20 Hz logic tick and re-render with interpolated camera/entity poses; incomplete. It requires the M1 per-CPU render budget measurement, an interpolated re-render, Master/Slave render pipelining, and per-picture cost cuts — not authority transfer or logic-rate scaling.
 - **Master SH2 commands**: 7 active ($00-$06) — all disassembled. See [SH2_COMMAND_HANDLER_REFERENCE.md](analysis/sh2-analysis/SH2_COMMAND_HANDLER_REFERENCE.md)
 
 ### 68K Game Architecture
@@ -121,14 +131,27 @@ replay (`005618`).
 
 | CPU | Loop | Polls | Jump Table | Profiling status | Role |
 |-----|------|-------|-----------|-------------|------|
-| Master | $06000460 | COMM0_HI | $06000780 (16 entries) | Re-profile after validation gate | Command router + block copies |
-| Slave | $06000592 | COMM2_HI | $060005C8 (8 entries) | Re-profile after validation gate | **ALL 3D rendering** |
+| Master | $06000460 | COMM0_HI | $06000780 (16 entries) | Re-profile after validation gate | Command router + block copies + entity transforms/loop/display-list (handlers $01/$04/$05) |
+| Slave | $06000592 | COMM2_HI | $060005C8 (8 entries) | Re-profile after validation gate | COMM2 handler chain + Huffman renderer + frame-buffer span work |
 
 No direct cross-trigger. 68K submits to Master (COMM0) and Slave (COMM2) independently. COMM7 = async doorbell for cmd_27 pixel work (Slave polls in idle loop). COMM1_LO bit 0 = Master "done" signal.
 
-**Dual rendering pipeline** (both on Slave):
+**Renderer attribution (corrected 2026-10-06, md32x-book discrepancy 28):** a routine
+executes on the CPU whose dispatch calls it — shared SDRAM does NOT share execution, and
+on-chip SRAM ($C0000000) is per-CPU. Verified from the jump tables: the **Master**'s
+handlers $04/$05 run the entity transform pipeline ($06000DC8), entity loop
+($060024DC), and display-list init ($060032D4); the **Slave**'s COMM2 dispatch
+(8 handlers incl. $060039F0) plus the Huffman renderer ($06004AD0) carry the
+frame-buffer span work ($06004274/$060042AC write $24000000). The older claim
+"Slave does ALL 3D rendering" is retracted, as is SLAVE_SH2_DISPATCH_ARCHITECTURE.md
+§5's "both pipelines on the Slave" and its "Key insight" (a hardware impossibility).
+Which CPU runs each remaining routine (main_coordinator $06003024, the 1748B SRAM
+routine) is still open — do not plan pipeline overlap off either old claim; a clean
+retail ROM (MD5 72b1ad0f…) is the final arbiter.
+
+**The two "pipelines"** (labels kept for continuity, CPU attribution per above):
 - **Pipeline 1**: On-chip SRAM ($C0000000, 1748B). Self-contained, zero wait states. 36 entities/frame in 3 batches. **Untouchable.**
-- **Pipeline 2**: SDRAM cache ($06003024 main_coordinator_short). coord_transform (12%), frustum_cull (12%), span_filler (8%). **Optimization target** — S-6 saved ~5%.
+- **Pipeline 2**: SDRAM cache ($06003024 main_coordinator_short). coord_transform (12%), frustum_cull (12%), span_filler (8%). **Optimization target** — S-6 saved ~5% (attribution of these hotspots to a specific CPU: unverified).
 
 ### Critical Constraint: Expansion ROM ($300000+)
 
@@ -272,5 +295,6 @@ savestate is not a durable control. Apply the validity gates in
 | Slave SH2 | 231,056 | ~80% util / ~60% useful render; busiest CPU |
 
 **Do not derive the next implementation step from these figures.** Follow the staged order in
-`VR60_STATUS.md`: durable baseline, `$3E`, `$3F` shadow mode, verified bridge, collision and
-equivalence, authority switch, then 60 Hz cadence/scaling.
+`VR60_STATUS.md` / Roadmap v2: M0 re-baseline (stock-loop default), M1 measure one picture
+per CPU per stage with the timing core, M2 interpolated re-render prototype, M3 steady
+30 FPS gate, M4 60 FPS campaign, M5 durability/closure.

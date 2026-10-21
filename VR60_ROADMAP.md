@@ -2,12 +2,242 @@
 
 **Created:** 2026-03-17
 **Branch:** `60fps_project` (original byte-identical baseline: `v5.0-freeze`)
-**Goal:** Redesign the game's core for true 60 Hz game logic and display while preserving real-time behavior
+**Goal (superseded 2026-10-21, see the pivot section below):** Redesign the game's core for true 60 Hz game logic and display while preserving real-time behavior
 **Pace:** Methodical. Every decision backed by evidence. No rushing.
 
 ---
 
-## Canonical status (2026-08-13)
+# Roadmap v2 — strategic pivot (2026-10-21): 20 Hz logic, 60 FPS display
+
+**New goal:** 60 distinct displayed pictures per second in normal 1P racing while the 68000
+game logic — physics, AI, collision, timers, sound cues, race progression, replays — keeps its
+original ~20 Hz cadence (one logic step per three vertical blanks) and remains
+behaviorally equivalent. Smoothness between logic ticks comes from re-rendering with
+interpolated camera and (later) entity poses.
+
+Everything below this header supersedes the Phase 0–7 plan and the 2026-08-13 canonical status
+as the *plan of record*. Those sections and their evidence archives remain below and in
+`VR60_STATUS.md` as history; nothing already validated is retracted.
+
+## Why the pivot is the realistic path
+
+1. **Scaling the logic rate is proven broken on this game.** The March experiment stepped the
+   state machine faster and instantly got 30 pictures/sec, but about 30 constants assume 20
+   steps/sec — speed limits, drag, boost, timers, the replay format — and scaling them broke
+   collisions, music cues, and the attract mode. It was reverted
+   (md32x-book `src/patterns/60fps.md` §"When a picture runs long", citing our OPTIMIZATION_PLAN
+   and FRAME_RATE_ARCHITECTURE). Keeping the tick at 20 Hz removes an entire class of
+   equivalence risk: sound, replay, and attract are untouched by construction.
+2. **Interpolation is proven workable on this game.** The A-1 camera-interpolation experiment
+   rendered a mid-tick picture with the camera moved halfway and ran the display at 40
+   pictures/sec while the game stepped at 20 — it was withdrawn only because the changed path
+   serves the 2P dispatcher, not because the technique failed. The retail game itself averages
+   the previous and current camera each tick (`camera_avg_and_redma`, state 4, snapshots at
+   `$FF6080`/`$FF6090`), so camera pose as a render-time input is already an established
+   mechanism.
+3. **The offload/authority track (old Phases 1–5, 7) is not needed for this goal.** With the
+   68000 remaining authoritative at 20 Hz, the SH2 physics/AI/collision ports, cmd `$3F`
+   shadow mode, subsystem authority transfer, and 20→60 Hz constant scaling all leave the
+   critical path. What remains is a rendering problem, and rendering is where the machine has
+   slack: the Master SH2 idles at 0–36% busy while the Slave carries the pixel work.
+4. **Display rates are quantized — stage the goal.** Pictures last whole frames (FS flips take
+   effect at the next vertical blank), so realizable rates are 60/30/20/15. The plan targets a
+   steady 30 first (render must fit in two TV frames), then 60 (fit in one), with the existing
+   V-INT state-`$0054` stall-retry semantics as the graceful fallback when a picture runs long
+   (a slow picture simply lasts one frame longer — the retail degradation path, kept).
+
+## Situation assessment (what stands, what is blocked, what dies)
+
+| Area | State under the pivot |
+|---|---|
+| Trustworthy baseline | **Done.** VR60-011 lifecycle suite (3 lifecycles, 31,137 aggregate frames, hook bypassed) remains the acceptance backbone; all M-stage gates reuse it. |
+| cmd `$3E` mode-0 transport | Validated but its 12-slot evidence is pinned to the pre-v2 handler binary. Under D-1 (below) it leaves the ordinary default and goes dormant; the v2 hardware-correctness fix (cache purge, TE-wait split, `$44E1` arm) is kept in-tree. A fresh gate run is required only if the offload track revives. |
+| Modes 1/2, cmd `$3F`, Q-026/Q-027 | Validated as isolated stages; now **dormant by decision**, not "next up". |
+| Physics/AI/collision SH2 ports (old Phases 3–5) | Built, reference-verified, never authoritative — **retired from the critical path**; code retained. |
+| Q-028 descriptor probe | **Deferred and re-scoped.** Its two-engine campaign served the authority bridge, which is canceled. A much smaller descriptor *read* understanding is still wanted for entity interpolation (see M4 / Q-029-lite). The repaired observer/ledger tooling stays in the tree for reuse. |
+| Render-path knowledge | Corrected 2026-10-06: Master handlers `$04`/`$05` run the transform pipeline/entity loop/display-list init; Slave runs the Huffman renderer and span fill; retail span-fill on the Slave is book-confirmed. Which CPU transforms end-to-end, and the true per-CPU cost of one picture, are **unmeasured** — the pivotal unknown (M1). |
+| Render cadence | Retail = one new picture per 3 vertical blanks (book: 859 pictures in 2,574 frames, counted from video). Whether state 0's DREQ additionally triggers a render (H3/Q-6) remains open — settle empirically in M1. |
+| Measurement tooling | New: `build_cores.sh` (DRC + timing cores), `profiling_frontend` timing command, per-frame screen fingerprint, RAM trace, video dump at native geometry. These were built for exactly the M1 campaign. |
+| Uncommitted tree | v2 `cmd $3E` handler, doc corrections (renderer attribution, ROM-expansion errors), Q-028 diagnostic archive cleanup, new frontend tooling. Fold into M0. |
+
+## Definition of "60 FPS achieved" (v2 — replaces the old section in VR60_STATUS.md)
+
+The project is complete only when a reproducible 1P run demonstrates all of:
+
+- 60 distinct, correctly ordered displayed pictures per second under normal NTSC timing,
+  **counted from captured video output** (distinct pictures, not flips or interrupts —
+  md32x-book `howto/profiling.md` §"Counting real pictures");
+- game logic, controller response at the logic tick, physics, AI, collision, timers, audio
+  cues, and race progression remain exactly equivalent in real time to the control ROM
+  (logic chronology gates: `$C87E` write cycles, caller traces, COMM chronology, results
+  scenes — framebuffer CRC equality is explicitly *not* a gate once render cadence changes);
+- interpolated values influence rendering only — they never feed back into game state
+  (md32x-book `techniques/game-logic.md` determinism rule);
+- no COMM deadlock, stale descriptor read, cache-alias error, or scene-specific fallback over
+  an extended multi-lap run;
+- the exact ROM, fixture/input sequence, profiler command, watched state, and video evidence
+  are recorded and reproducible.
+
+Interim acceptance at each milestone is the same list at the milestone's quantized rate
+(30/sec steady for M3), plus logic equivalence at every step.
+
+## Architecture direction
+
+- **Decouple render cadence from the logic tick.** Today one tick = three TV frames =
+  states 0 → 4 → 8, with the frame swap at the end gated on COMM1_LO bit 0. Keep the tick
+  exactly as is; add renders on the frames the logic does not own. The scheduler paces
+  pictures every Nth vertical blank (N=2 → steady 30, N=1 → 60) and computes the
+  interpolation phase as elapsed-vblanks-since-tick / 3 — the accumulator pattern from
+  md32x-book `techniques/game-logic.md` §"A fixed tick, whatever the frame rate" (d32xr runs
+  15 Hz logic this way at up to 60 pictures/sec).
+- **Interpolate camera first, entity poses later.** Camera: the 68K (or an SH2 helper) computes
+  a lerped camera from the existing snapshots and delivers it through the *existing* DREQ path
+  (`camera_avg_and_redma` precedent) — no new bridge needed. Entities: opponent/own car poses
+  step at 20 Hz until descriptor-level interpolation is understood (M4; needs the lite
+  descriptor probe, not the full Q-028 campaign).
+- **Redistribute render work toward the idle CPU.** If (as historical numbers suggest) the
+  Slave is near saturation at a 20 Hz render rate, 60 Hz requires moving geometry work to the
+  Master and pipelining: Master transforms picture N+1 while the Slave fills picture N, from
+  double-buffered lists — the Star Wars Arcade split (md32x-book `patterns/cpu-split.md`
+  §"A pipeline: geometry on the Master, pixels on the Slave"). The 2026-10-06 attribution
+  correction says the Master already owns the transform handlers, so this may be an extension,
+  not a rewrite. Verify against the clean retail ROM (MD5 `72b1ad0f…`) where attribution is
+  disputed (book discrepancy 28).
+- **Cut per-picture cost before adding per-picture work.** md32x-book `patterns/60fps.md`
+  §"Getting the time per picture down": don't clear what is redrawn (check whether the
+  MD-layer sky/scenery showing behind the 32X picture — book discrepancy 53 — makes any
+  full-screen clear redundant), keep inner loops in on-chip RAM/SDRAM cache, write runs not
+  words, auto-fill where the CPU can be freed. A 320×224 clear alone is ~28% of one SH-2's
+  frame; at 60 Hz that is the game.
+- **Frame budget (NTSC, one TV frame):** ~384,000 clocks per SH-2, ~128,000 for the 68000
+  (md32x-book `patterns/60fps.md` §"What one frame holds"). Every M-stage acceptance cites
+  measured cost against these budgets.
+
+## Milestones
+
+Each milestone: one ACTIVE/STAGE-CONTROL source-built pair, hash-pinned, fail-closed validator,
+fresh evidence archive, Auditor review before promotion. Same discipline as Q-020 — right-sized
+scopes.
+
+### M0 — re-baseline the branch (housekeeping, ~1 session)
+
+1. Commit the pending working tree: v2 `cmd $3E` handler (dormant), renderer-attribution and
+   ROM-expansion doc corrections, Q-028 diagnostic archive cleanup, new frontend tooling.
+2. **D-1 (decided, reversible): the ordinary 1P default becomes the stock loop** — hook
+   bypassed via the existing `VR60_CONTROL_ROM`-style selector at file `$4D62`–`$4D69`; mode-0
+   transfer and all VR60 hooks gated off but retained in source. Rationale: the 60 FPS track
+   must measure and modify a stock-equivalent racing loop; the VR60-011 fixtures already
+   validate exactly that loop; nothing downstream consumes the transferred bytes anymore.
+   Record the new ordinary-ROM hash (it will leave `6f2768f2…2523900`).
+3. Confirm VR60-011 lifecycle fixtures still characterize the new default (they ran
+   hook-bypassed, so no behavioral change is expected); smoke test with `make clean && make all`.
+
+### M1 — measure one picture, end to end (the feasibility cornerstone)
+
+Using the timing core (not stock PicoDrive — its poll-detection makes COMM waits optimistic,
+and its memory model overstates speed the way BC Racers's 29.7-vs-14.0 pictures/sec split
+shows), on VR60-011-class fixtures:
+
+- **Cadence:** count distinct pictures from video output; settle the H3/Q-6 state-0
+  double-render question empirically.
+- **Per-CPU, per-stage cost of one picture:** descriptor rebuild (cmd `$02` handler
+  `$06000FA8`), transform pipeline, entity loop, display-list init, span fill, Huffman
+  renderer, framebuffer clear (if any), swap-wait. Attribute Master vs Slave explicitly;
+  reconcile the conflicting historical figures (Slave 73–78% busy vs "not collected
+  per-CPU"; 68K "no spare time" vs 36.6% useful / 63% V-blank idle).
+- **68K per-state cost** across states 0/4/8, including `sh2_send_cmd` wait overhead and the
+  DREQ FIFO push cost for the `$FF6000+$500` block — this prices 68K-side interpolation
+  delivery at 60 Hz.
+- **Slack map:** per-CPU free clocks vs the 16.7 ms frame, per track.
+
+Gate: numbers reproduced on ≥2 fixtures, archived with raw traces, reviewed. Exit: a written
+per-stage budget stating which stages must shrink, move, or be pipelined for a picture to fit
+one (60 FPS) and two (30 FPS) TV frames — or a documented infeasibility that pins the target
+at 30.
+
+### M2 — interpolated re-render prototype (A-1, on the correct 1P path)
+
+Add one extra render per tick with camera lerped between the existing snapshots. Prefer the
+least-invasive delivery first (68K computes lerped camera, DREQs it on the extra frame using
+the state-4 pattern; cmd `$02` re-fired; COMM1_LO gate unchanged). Keep the logic-only frames
+behaviorally identical. Questions M2 answers: does a mid-tick re-render produce a valid,
+artifact-free picture through the stock renderer; what does it actually cost (M1 prices it);
+is 68K-side or SH2-side interpolation cheaper (SH2-side reads base+target keyframes from SDRAM
+and lerps by a COMM phase word — zero 68K cost, small expansion-ROM handler).
+
+Acceptance: logic chronology gates identical to control; video shows distinct valid pictures;
+no COMM/cache hazards (all existing COMM rules apply); ACTIVE/CONTROL pair + archive.
+
+### M3 — steady 30 FPS gate
+
+M2 plus the pacing scheduler (picture every 2nd vertical blank, accumulator phase) plus
+whatever M1 said must move to fit a picture into two frames. Target: steady 30 pictures/sec
+across all three VR60-011 lifecycles, logic equivalent, single accepted gate. This is the
+first user-visible win and the de-risking checkpoint for M4's spend.
+
+### M4 — the 60 FPS campaign
+
+Fit one picture per TV frame. In likely order of leverage (decide from M1's slack map, not
+from this list's order):
+
+1. **Draw less:** eliminate redundant clears (compositing check: what does the MD layer own
+   behind the 32X picture — book discrepancy 53), restore-only-what-moved strategies with
+   per-framebuffer rectangles, early rejection.
+2. **Pipeline the two SH-2s** SWA-style: Master transforms N+1 while Slave fills N, from
+   double-buffered descriptor/display lists. This is also where 68K render-prep cost gets
+   hidden under SH-2 render time (async fire-and-forget submission — the proven B-003/B-004
+   shapes).
+3. **Entity interpolation (optional quality step, Q-029-lite):** a bounded, targeted descriptor
+   read/write probe on ONE entity family in an ACTIVE/CONTROL pair to learn which of
+   C128/C178/C254 carry per-entity world transforms, then lerp them with the camera. If the
+   probe's cost/risk balloons toward old-Q-028 territory, ship camera-only interpolation and
+   leave entities at 20 Hz — camera smoothness carries most of the perceived gain.
+4. **Inner-loop placement:** span/Huffman inner loops in SDRAM-cache or on-chip RAM (Pipeline-1
+   precedent: 1,748 B on-chip SRAM).
+
+Acceptance: 60 distinct pictures/sec from video across lifecycles, logic equivalence, adaptive
+fallback to 30 on overrun pictures (existing stall-retry semantics), long-run stability.
+
+### M5 — durability and closure
+
+Multi-lap/long-run gates on all three tracks; attract mode, replays, menus, loading verified
+untouched (replay format assumes 20 steps/sec — it must still replay identically); PAL note
+(50 Hz quantizes to 50/25/16.7 — explicitly out of scope, document behavior); real-hardware
+risk register (COMM handshake lower bounds, missing 68K FIFO FULL check, cache-through
+discipline — all v2-handler lessons); formal retirement or archive of the dormant offload
+track; final roadmap/AGENTS refresh.
+
+## Decisions taken (2026-10-21)
+
+| ID | Decision | Rationale / reversibility |
+|---|---|---|
+| D-1 | Ordinary 1P default = stock loop (hook bypassed); all VR60 hooks dormant in source | The display track must build on a stock-equivalent loop; VR60-011 already validates it. Reversible via the existing selector; mode-0 promotion evidence retained. |
+| D-2 | Q-028 as specified (two-engine campaign, resource pilots) deferred indefinitely; replaced by Q-029-lite only if M4 wants entity interpolation | The campaign served the canceled authority bridge. Observer/ledger tooling stays debugged and in-tree. |
+| D-3 | Steady 30 FPS (M3) is an acceptance milestone, not a throwaway prototype | Quantized display rates make 30 the natural half-way gate; book guidance: steadiness beats bursty higher averages. |
+| D-4 | Logic-equivalence gates (chronology, callers, COMM, results) replace framebuffer-CRC equality for all render-cadence changes | CRCs *will* legitimately differ once cadence changes; the old gate shape would fail closed forever. |
+
+## Carried-forward safety rules (unchanged)
+
+All Ground Rules in [AGENTS.md](AGENTS.md) remain in force, especially: COMM register safety
+(read-during-write undefined; COMM1 bit 0 system signal; COMM7 doorbell; cache-through
+`$20004020`); SH2 literal-pool scanning before any overwrite; the dispatch-handler R0/R1-only
+register contract; test SH2 patches in isolation; `make clean && make all` after every change;
+measurement validity gates from `VRD_PROFILING.md`; PicoDrive-vs-hardware caveats on every
+timing figure.
+
+## Top risks (v2)
+
+| Risk | Mitigation |
+|---|---|
+| The Slave cannot fit pixel work at 60 Hz even pipelined | M1 measures before M4 spends; 30 FPS is a shippable fallback target (D-3); draw-less techniques attack pixel cost directly. |
+| Interpolated camera fights 20 Hz entity poses (visible relative jitter) | A-1 evidence says half-step camera looked acceptable; entity interpolation is the M4 escalation; validate visually via video dump early in M2. |
+| 68K cannot afford 3× submission/interpolation delivery | M1 prices DREQ push and cmd submission; SH2-side interpolation is the alternative with zero 68K cost. |
+| Attribution of transform work still open (book discrepancy 28) | M1 measures both CPUs; retail ROM (MD5 `72b1ad0f…`) is the arbiter before any redistribution. |
+| Cadence changes expose latent races (double-buffer, descriptor staleness) | One-variable ACTIVE/CONTROL pairs per milestone; COMM1_LO gate kept; long-run M5 gates. |
+
+---
+
+## Canonical status (2026-08-13) — historical, superseded by the 2026-10-21 pivot above
 
 The project is in **integration and validation**, not “one blocker from 60 FPS.” The current
 normal-1P path still uses the original 68000 physics, AI, collision, and render preparation as
@@ -484,6 +714,27 @@ prove that aggregate bound. Resolve this accounting boundary before fresh
 implementation review; no cap increase or full pilot is authorized.
 Ordinary clean build session 24260 terminated exit 0 after the documentation
 update; accepted ROM remains `6f2768f2…2523900`. No production inputs changed.
+
+**2026-09-05 checkpoint and broker design review:** local commit `fc88cf2`
+retains the completed DT matrix and operand-gap findings in the two tracking
+documents; nothing was pushed. Raw diagnostics and the stale map remain
+preserved outside the commit. Subsequent proposal `5df0446a…224cd9` specifies
+one gate-owned admission broker across core VFS v2, frontend files, stdout/
+stderr and post-producer outputs, with unchanged caps. This explicit tooling
+scope expansion is proposed only. A fresh Auditor returned **BLOCKED**:
+
+- The in-package budget receipt remains mutable through archive/final closure,
+  but the archive snapshots it earlier. Define a noncircular immutable receipt/
+  final-envelope binding, membership and failure contract before implementation.
+- The core's profile stream closes only at its default 2,400-frame limit, not
+  during deinit. The exact 6/400/1,340-frame runs therefore lack the explicit
+  CLOSE required by the proposed parent-owned handle model. Specify checked
+  host teardown without changing guest events or engine settings.
+
+The Auditor found no further blocker in the independent WRAM snapshot order,
+VFS-v2 correction or conservative pipe-window accounting; serializer/fault and
+real-capture tests are still required. Worker is revising the same design only.
+No implementation, new capture, pilot or acceptance is authorized by this review.
 
 Read-only downstream inspection also found that the campaign launcher still
 uses the old `access.csv` path, the campaign validator does not consume v8
@@ -2313,6 +2564,7 @@ Record every significant design decision here. Include date, what was decided, w
 
 | Date | Decision | Rationale | Alternatives Rejected |
 |------|----------|-----------|----------------------|
+| 2026-10-21 | **Strategic pivot: goal becomes 60 FPS display with logic fixed at the original ~20 Hz tick** (Roadmap v2 section above; D-1 stock-loop default, D-2 Q-028 deferred, D-3 30 FPS staged gate, D-4 logic-equivalence replaces CRC equality) | 20→60 Hz logic scaling is proven broken on this game (~30 constants assume 20 steps/sec; March revert, confirmed by md32x-book `patterns/60fps.md`), while camera interpolation is proven workable (A-1, 2P path) and the book supplies the fixed-tick/interpolation, CPU-split, and draw-less patterns. The offload/authority track leaves the critical path entirely. | Continue toward 60 Hz logic via authority transfer (Phases 3–7) — highest-risk path, its prerequisite (Q-028 bridge) is blocked on tooling, and its end state re-opens the constant-scaling failure mode. |
 | 2026-03-17 | Use cmd $3F (not $40) for VR60 handler | Fits in existing 64-entry jump table. Zero dispatch loop changes. Same approach as B-004/B-005 (proven). | Cmd $40 requires dispatch loop trampoline (6-instruction patch, medium risk). |
 | 2026-03-17 | SDRAM mailbox at $0600BC00 | Zero-filled in ROM, no SH2 code references, auto-zeroed by boot IDL copy. | $0600F000 (also free, but farther from entity data). |
 | 2026-03-17 | Inline COMM cleanup in cmd $3F handler | Matches cmd22/cmd25 proven pattern. No func_084 call overhead. | JSR func_084 — adds 4 cycles, no safety benefit. |
@@ -2535,6 +2787,8 @@ Record discoveries, gotchas, and insights as the project progresses. These help 
 | 2026-08-12 | Q-026 bounded CMDINT | **Boot initialization does not prove a low-water canary survives until a later racing interrupt.** The failed pilot showed the marker cleared before admission even though the ISR initializer ran. | Refresh and read back the canary at the exact admitted CMD boundary before switching stacks, check it after return, and preserve the failed trace as diagnostic evidence. Keep a direct-invocation precursor narrower than cmd `$3F` shadow, bridge, authority, or cadence claims. |
 | 2026-08-13 | Q-027 bounded cmd `$3F` transport | **A real ACTIVE workload can produce a deterministic transient sampled-render difference even when it never writes the framebuffer.** The interpreter observer records one exact `T_I+2` CRC delta while normal DRC remains CRC-equal; both converge at predeclared exact boundaries. | Preserve and report every raw mismatch, bind boundaries to the transaction, require exact repeatability and uninterrupted terminal convergence, corroborate under uninterrupted DRC, and never generalize this narrow gate into render equivalence or a cadence/FPS claim. |
 | 2026-08-13 | Q-028 evidence repair | **Interpreter-only completion, reproducible-but-unretained raw data, supplied equality booleans, and parser-only mutation coverage do not satisfy a two-engine gate.** | Freeze engine schedules independently, retain all exact raw members, compare applied inputs byte-for-byte, mutate real accepted-format inputs through production validators, and keep the canonical status blocked until a fresh completed-diff audit. |
+| 2026-10-06 | md32x-book cross-audit | **The md32x-book reference (../md32x-book) audited our repo and we re-verified against it: (1) SLAVE_SH2_DISPATCH_ARCHITECTURE.md §5 self-contradicts on which SH-2 renders — the "Key insight" paragraph claims a Master call executes on the Slave, which is a hardware impossibility (a routine runs on the CPU that calls it; on-chip SRAM at $C0000000 is per-CPU). Our own SH2_COMMAND_HANDLER_REFERENCE.md shows Master handlers $04/$05 run the transform pipeline ($06000DC8), entity loop ($060024DC), and display-list init ($060032D4). AGENTS.md's "Slave: ALL 3D rendering" is wrong as stated; a Master-geometry/Slave-fill split is the better reading (book discrepancy 28, open until a clean retail ROM is checked). (2) cmd3e_entity_transfer has two hardware-compliance gaps PicoDrive cannot catch: no post-DMA cache purge (every original DMAC handler purges via $06004480; DMA writes bypass the cache) and completion detected via DREQ_LEN, which only counts 68K writes — the last ≤8 words may still be in the FIFO when the handler returns. (3) The 68K FIFO push has no FULL check (inherited from the original mars_dma_xfer pattern; manual §5.3 item 4 requires a check every 4 words). (4) Q-026's 68K-side INTM==0 wait only works under PicoDrive's INTM-clear behaviour (book discrepancy 11). (5) PicoDrive's poll-detection heuristic (memory.c:89, <64-cycle re-reads freeze the 68K until an SH-2 port write) makes all our COMM-wait cycle measurements optimistic lower bounds vs hardware.** | Fix the cmd $3E handler (purge + TE wait) before any hardware test or any stage that consumes the transferred bytes; correct the renderer-attribution docs before Phase 6 pipeline-overlap planning; annotate the COMM cost model as emulator-derived; never rely on INTM reads as proof of handler execution. ROM_EXPANSION_4MB_IMPLEMENTATION.md's "SH2 perspective" block still carries three errors (68K CAN reach $300000+ via bank window $900000-$9FFFFF bank 3; $02000000 is the cached view, cache-through is $22000000; expansion starts at $02300000, not $023F0000) — its own line 65 is correct. |
+| 2026-10-06 | cmd $3E handler fix (2026-10-06, later session) | **The dispatch-handler register contract is R0/R1 ONLY.** The cmd $3E rewrite with the md32x-book fixes (TE lifecycle, cache purge) first clobbered R2-R4: it built, booted, and then froze races at start, with the Master executing literal pools ($06005Exx illegal-op storm). Control A/B isolated the regression to the rewrite; restoring the original R0/R1-only footprint (stack-spilled dst/words, leaf routine — no PR save) runs clean (0 illegal ops, 0 dreq0 anomalies, matches control's behavior incl. its benign "FIFO w16 without 68S" quirk). The exact freeze mechanism was never isolated to one register (the dispatch loop's $06000468 word is `MOV.B @(1,R8),R0` per VR60_PHASE1 §10.2); R2-R7 are treated as live regardless. **Auditor then BLOCKED v1** with a real catch: the 64-iteration TE-wait bound started BEFORE the 68K push (~6,000+ SH-2 clocks) so every transfer would take the timeout path — on hardware leaving TE set after return, which blocks the stock cmd $02 re-arm (read-1/write-0 is the only TE clear). Also: stock arms CHCR0=$44E1 (IE=0, verified ROM $024474), not $44E5. **v2 fixes:** wait SPLIT — unbounded DREQ_LEN poll absorbs the push (identical to the accepted handler), then an unbounded TE poll covers only the ≤8-word hardware drain (same exposure class as stock $06004480); arm=$44E1; entry sentinel restored (gate criterion); honest header. 168/176 bytes, clean build+smoke. | **The accepted mode-0 12-slot lifecycle evidence was pinned to the old 96-byte binary — a fresh gate run is REQUIRED before citing any mode-0 result (this is the blocking next step; the gate's sentinel criterion is satisfiable again in v2).** Mode-2 (AI) support must be re-added with a budgeted slot when Phase 4 promotes it. 68K-side FULL check still absent (inherited stock pattern; deferred). **Auditor re-verdict on v2: APPROVED** (byte-verified: LEN/TE split parallel to stock $06004480's own TE poll, $44E1 arm matches stock ROM $024474, stack balanced on all paths, slot/encodings clean, gate sentinel criterion restored). Auditor follow-ups applied: slot size corrected to 168B+8B pad; mode-1 pairing guard documented (any future 68K wiring of mode 1 must program LEN=$20/32 words — a mismatch drops words in PicoDrive and FULL-stalls on hardware). |
 
 ---
 

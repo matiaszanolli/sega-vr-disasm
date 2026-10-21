@@ -1,12 +1,31 @@
 # VR60 Current Status
 
-**Canonical as of:** 2026-08-13
+**Canonical as of:** 2026-10-21
 
 **Branch:** `60fps_project`
 
-**Goal:** Make Virtua Racing Deluxe run at a true 60 Hz game-logic and display cadence by moving suitable work from the 68000 to the Master SH2 without breaking the original Slave-SH2 renderer.
+**Goal (2026-10-21 pivot):** Make Virtua Racing Deluxe display 60 distinct pictures per second in normal 1P racing while the 68000 game logic — physics, AI, collision, timers, sound, replays — keeps its original ~20 Hz cadence (one logic step per three vertical blanks) and remains behaviorally equivalent. Smoothness comes from interpolated re-rendering, not faster logic.
 
 This file is the short, current answer to “what works now?” Older roadmap entries and analysis reports preserve the investigation history, including hypotheses that were later disproved. When they disagree with this page, this page and the newest dated correction in `VR60_ROADMAP.md` take precedence.
+
+## 2026-10-21 goal pivot
+
+The old goal (60 Hz game logic via SH2 authority transfer) is **superseded**; see the
+"Roadmap v2" section at the top of [VR60_ROADMAP.md](VR60_ROADMAP.md). Rationale in brief:
+20→60 Hz logic scaling is proven broken on this game (~30 constants assume 20 steps/sec;
+the March attempt was reverted), while camera interpolation is proven workable (A-1, on the
+2P path) and the md32x-book reference supplies the fixed-tick + interpolated-render pattern.
+Consequences:
+
+- The plan of record is milestones **M0 (re-baseline: stock-loop default) → M1 (measure one
+  picture per CPU per stage with the timing core) → M2 (interpolated re-render prototype) →
+  M3 (steady 30 FPS gate) → M4 (60 FPS campaign) → M5 (durability/closure)**.
+- The SH2 offload/authority track (modes 1/2 promotion, cmd `$3F` shadow, physics/AI/collision
+  dispatch) is **dormant by decision**, not "next up". All its validated stages stay validated.
+- Q-028's two-engine campaign is **deferred indefinitely** (decision D-2); a much smaller
+  descriptor probe (Q-029-lite) is wanted only if M4 opts for entity interpolation.
+- Acceptance for render-cadence changes uses **logic-equivalence gates** (state chronology,
+  callers, COMM, results), not framebuffer-CRC equality (decision D-4).
 
 ## Current truth
 
@@ -319,8 +338,10 @@ CPU-budget, FPS, host-presentation, or real-hardware claim is accepted. Q-028 re
 a separately audited immutable DRC schedule, fresh two-engine recapture, complete retained raw evidence,
 and the repaired fail-closed mutation matrix pass a fresh completed-diff audit.
 
-The active work item is the separately audited Q-028 v3-v7 repair and fresh two-engine
-recapture. Later renderer discovery and every bridge/authority/cadence stage remain behind it.
+The active work item was the separately audited Q-028 v3-v7 repair and fresh two-engine
+recapture. **Under the 2026-10-21 pivot this is deferred indefinitely (decision D-2):** the
+campaign served the authority bridge, which the pivot cancels. The repaired
+observer/ledger/validator tooling stays in the tree, debugged, for reuse.
 
 The archived VR60-011 suite satisfies this prerequisite with the VR60 hook bypassed:
 
@@ -330,21 +351,38 @@ The archived VR60-011 suite satisfies this prerequisite with the VR60 hook bypas
 4. Framebuffer hashes continue changing where gameplay should change; they are corroborating evidence, not the sole liveness test.
 5. COMM watches use SH2 cache-through addresses (`$20004020` and related offsets), because the profiler routes watched addresses at or above `$400000` through the SH2 memory bus.
 
-After that baseline exists, integrate one independently observable stage at a time:
+After that baseline exists, follow the staged milestones of Roadmap v2 (2026-10-21 pivot) in
+[VR60_ROADMAP.md](VR60_ROADMAP.md):
 
-1. Verify a bridge into the descriptor blocks actually consumed by cmd `$02`, beginning with reversible A/B/C visibility/position probes.
-2. Compare SH2 results against the 68000, then switch authority subsystem by subsystem; collision and the 68000 bypass come last.
-3. Only after correctness and ownership are proved, change the game-logic cadence and scale time-dependent constants for 60 Hz.
+1. **M0** — re-baseline the branch: stock-loop ordinary default (hook bypassed, decision D-1),
+   commit the v2 `cmd $3E` handler and doc corrections, record the new ordinary-ROM hash.
+2. **M1** — measure one picture end to end with the timing core: per-CPU per-stage costs,
+   68K per-state costs, cadence from video, slack map against the 16.7 ms frame.
+3. **M2** — interpolated re-render prototype (camera lerp between existing snapshots,
+   delivered via the existing DREQ path), with logic chronology unchanged.
+4. **M3** — steady 30 FPS acceptance gate across the VR60-011 lifecycles.
+5. **M4** — the 60 FPS campaign (draw less, Master/Slave pipelining, optional entity
+   interpolation via a bounded Q-029-lite probe).
+6. **M5** — durability and closure (multi-lap gates, replay/attract untouched, PAL note,
+   real-hardware risk register).
 
-## Definition of “60 FPS achieved”
+## Definition of “60 FPS achieved” (v2, 2026-10-21)
 
 The project is complete only when a reproducible 1P run demonstrates all of the following:
 
-- game logic and controller response advance at 60 Hz, not merely framebuffer swaps or interpolated camera views;
-- 60 distinct, correctly ordered displayed frames per second under normal NTSC timing;
-- physics, AI, collision, timers, audio cues, and race progression remain equivalent in real time;
-- no COMM deadlock, stale descriptor read, cache-alias error, or scene-specific fallback over an extended run;
-- the exact ROM, fixture/input sequence, profiler command, watched state, and results are recorded.
+- 60 distinct, correctly ordered displayed pictures per second under normal NTSC timing,
+  counted from captured video output (distinct pictures, not flips or interrupts);
+- game logic, controller response at the logic tick, physics, AI, collision, timers, audio
+  cues, and race progression remain exactly equivalent in real time to the control ROM —
+  the logic tick stays at the original ~20 Hz (one step per three vertical blanks);
+- interpolated values influence rendering only — they never feed back into game state;
+- no COMM deadlock, stale descriptor read, cache-alias error, or scene-specific fallback over
+  an extended run;
+- the exact ROM, fixture/input sequence, profiler command, watched state, and video evidence
+  are recorded and reproducible.
+
+The prior definition (game logic itself advancing at 60 Hz) is retired with the 2026-10-21
+pivot; its history is preserved in VR60_ROADMAP.md.
 
 ## Evidence trail
 

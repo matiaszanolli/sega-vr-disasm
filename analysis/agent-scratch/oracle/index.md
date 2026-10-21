@@ -23,6 +23,7 @@
 | Path | Purpose | Key Topics | Note |
 |------|---------|-----------|------|
 | docs/32x-hardware-manual.md | Complete Sega 32X specification | Memory map, COMM registers, VDP, PWM, boot sequence, CPU speeds | Primary source |
+| ../md32x-book/ (mdBook, src/32x/, src/sh2/, src/appendices/discrepancies.md) | Independently researched MD/32X/SH-2 reference, scan-checked citations, retail-game cross-evidence, emulator-vs-manual discrepancy log | COMM protocol rules, FIFO FULL/CHCR0 rules, SH-2 interrupt-flaw workaround, cache/purge discipline, memory maps | **Best secondary reference as of 2026-10; it audits OUR repo as "VRD-NOTES" and flags discrepancies 11, 28, 29, 45 against us** |
 | docs/development-guide.md | Practical development guidance | CPU coordination, cache addressing, register quick ref, memory banking | Quick start |
 | docs/sh1-sh2-cpu-core-architecture.md | SH2 instruction set + opcode maps | Instruction encoding, PC-relative addressing, cache semantics | SH2 ISA reference |
 | docs/motorola-68000-programmers-reference.md | 68K instruction set + opcode maps | Addressing modes, exception handling, timing tables | 68K ISA reference |
@@ -323,6 +324,12 @@ PicoExit; later teardown is outside this observation interval. Resolve the
 accounting design before fresh implementation review; existing caps stay fixed.
 Ordinary clean build 24260 exited 0 with accepted ROM `6f2768f2…2523900` unchanged.
 No production change is approved; all required post-fix gates remain.
+Local checkpoint `fc88cf2` committed the two tracking docs, no push/raw staging.
+Later broker proposal `5df0446a…224cd9` received fresh design **BLOCKED**:
+in-package budget receipt mutates after archive snapshot without a final binding;
+profile stream default2400 close is absent in deinit for exact6/400/1340 runs,
+so proposed parent-managed handle lacks explicit closure. Same-proposal revision
+must resolve both before fresh review; no source implementation/capture authorized.
 Six-frame raw only contains boot copy/clear for these addresses; it cannot
 substitute for the actual later mutable-operand capture.
 Storage follow-up: retained ineligible r2's 1,987 raw chunks independently
@@ -526,7 +533,28 @@ valid hook targets; the original VR60 Phase 1 plan's Path-A insertion point stan
 non-execution — cross-check with `VRD_CALLER_TRACE` (exact, non-truncated) before concluding
 "dead code." Full writeup: `analysis/VR60_PHASE1_CMD3E_ACK_HANG.md` §15-§20.
 
-### SH2 Dispatch Architecture (Traced March 2026, corrected March 12)
+### SH2 Dispatch Architecture (Traced March 2026, corrected March 12; renderer attribution resolved 2026-10-06)
+
+**RESOLVED (2026-10-06, md32x-book discrepancy 28):** this section's old note
+"NOT used for polygon rendering (Master does all transforms)", AGENTS.md's
+"Slave: ALL 3D rendering", and SLAVE_SH2_DISPATCH_ARCHITECTURE.md §5's "both
+pipelines on the Slave" (with its impossible "Master calls execute on the
+Slave" insight) were three inconsistent claims. Verified from the dispatch
+tables: **Master** handlers $04/$05 (table $06000780) run the transform
+pipeline ($06000DC8), entity loop ($060024DC), and display-list init
+($060032D4); the **Slave** (COMM2 table $060005C8, 8 handlers incl.
+$060039F0) carries the Huffman renderer ($06004AD0) and frame-buffer span
+writers ($06004274/$060042AC → $24000000). Which CPU runs main_coordinator
+($06003024) and the 1748B SRAM routine remains open pending a clean retail
+ROM. A routine executes on the CPU that CALLS it — shared SDRAM never shares
+execution, and $C0000000 is per-CPU.
+
+**REGISTER CONTRACT (proven 2026-10-06 by a real regression):** dispatch
+handlers may clobber ONLY R0/R1 (read R8, balanced R15). A cmd $3E rewrite
+using R2–R4 froze races at start (Master executing literal pools); the
+R0/R1-only rewrite runs clean. The exact live register was never isolated
+(the loop's $06000468 word is `MOV.B @(1,R8),R0`, a load, per VR60_PHASE1
+§10.2) — treat all of R2-R7 as live regardless.
 
 **CORRECTION (March 12, 2026):** The PRIMARY dispatch at $020460 is the MASTER SH2,
 NOT the Slave. The Slave SH2 has its own dispatch at $020592 which polls hardware
@@ -914,6 +942,7 @@ renderer bridging, authority, cadence, FPS, arbitrary interrupts, or real hardwa
 
 | Topic | Primary | Secondary |
 |-------|---------|-----------|
+| **VR60 plan of record (2026-10-21 pivot: 20 Hz logic, 60 FPS display)** | VR60_ROADMAP.md §"Roadmap v2 — strategic pivot (2026-10-21)" | VR60_STATUS.md §"2026-10-21 goal pivot"; milestones M0–M5; decisions D-1–D-4 (offload track dormant, Q-028 deferred, logic-equivalence replaces CRC gates) |
 | COMM register addresses + byte layout | analysis/COMM_REGISTERS_HARDWARE_ANALYSIS.md | analysis/68K_SH2_COMMUNICATION.md |
 | COMM hazards (races, write buffer, hazard rules) | analysis/COMM_REGISTERS_HARDWARE_ANALYSIS.md | KNOWN_ISSUES.md §COMM |
 | Master SH2 dispatch (COMM0 trigger/index, jump table) | analysis/architecture/MASTER_SH2_DISPATCH_ANALYSIS.md | analysis/68K_SH2_COMMUNICATION.md §B-004 |

@@ -199,14 +199,34 @@ $(M2_ROM): $(M68K_SRC) sh2-assembly $(VR60_1P_HOOK_SITE_SRC) $(VR60_1P_STAGING_H
 	$(ASM) $(ASMFLAGS) -D VR60_MODE0_ONLY=1 -D VR60_M2_RERENDER=1 -o $@ $(M68K_SRC)
 
 # Wrapper: expansion ROM, file $305000 (runtime SH2 $02305000).
+M2_WRAPPER_FLAGS =
+# Experimental double render: known to hang in the stock handler's pass-2
+# pointer chase; see analysis/VR60_M2_INTERPOLATED_RERENDER.md v5.5.
+M2_DOUBLE_FLAGS = --defsym VR60_M2_DOUBLE=1
+
 $(SH2_M2_WRAPPER_BIN): $(SH2_M2_WRAPPER_SRC) | dirs
 	@mkdir -p $(BUILD_DIR)/sh2
-	@echo "==> Assembling/linking SH2: M2 cmd \$02 double-render wrapper..."
-	$(SH2_AS) $(SH2_ASFLAGS) -o $(BUILD_DIR)/sh2/m2_cmd02_wrapper.o $<
+	@echo "==> Assembling/linking SH2: M2 cmd \$02 wrapper..."
+	$(SH2_AS) $(SH2_ASFLAGS) $(M2_WRAPPER_FLAGS) -o $(BUILD_DIR)/sh2/m2_cmd02_wrapper.o $<
 	$(SH2_LD) --section-start=.m2w=0x02305000 -e m2_cmd02_wrapper -o $(BUILD_DIR)/sh2/m2_cmd02_wrapper.elf $(BUILD_DIR)/sh2/m2_cmd02_wrapper.o
 	$(SH2_OBJCOPY) --only-section=.m2w -O binary $(BUILD_DIR)/sh2/m2_cmd02_wrapper.elf $@
 	@test $$(wc -c < $@) -le 4096
 	@echo "    Output: $@ ($$(wc -c < $@) bytes)"
+
+# Experimental double render: known to hang in the stock handler's pass-2
+# pointer chase (v5.5). Sequential recipe — the shared .inc name means the
+# default m2-rom must be rebuilt afterwards to restore the single-render blob.
+m2-double-rom:
+	@mkdir -p $(BUILD_DIR)/sh2
+	@echo "==> Assembling SH2 wrapper (EXPERIMENTAL double render)..."
+	$(SH2_AS) $(SH2_ASFLAGS) --defsym VR60_M2_DOUBLE=1 -o $(BUILD_DIR)/sh2/m2_cmd02_wrapper.o $(SH2_M2_WRAPPER_SRC)
+	$(SH2_LD) --section-start=.m2w=0x02305000 -e m2_cmd02_wrapper -o $(BUILD_DIR)/sh2/m2_cmd02_wrapper.elf $(BUILD_DIR)/sh2/m2_cmd02_wrapper.o
+	$(SH2_OBJCOPY) --only-section=.m2w -O binary $(BUILD_DIR)/sh2/m2_cmd02_wrapper.elf $(SH2_M2_WRAPPER_BIN)
+	@{ echo "; Auto-generated from $(SH2_M2_WRAPPER_SRC) (double-render experimental)"; echo "; DO NOT EDIT"; echo ""; 	   xxd -p $(SH2_M2_WRAPPER_BIN) | fold -w4 | awk '{print "        dc.w    $$" toupper($$1)}'; } > $(SH2_M2_WRAPPER_INC)
+	@echo "==> Assembling VR60 M2 EXPERIMENTAL double-render ROM..."
+	$(ASM) $(ASMFLAGS) -D VR60_MODE0_ONLY=1 -D VR60_M2_RERENDER=1 -o $(BUILD_DIR)/vr60_m2_double.32x $(M68K_SRC)
+	@echo "==> Experimental ROM: $(BUILD_DIR)/vr60_m2_double.32x (rebuild m2-rom to restore the default blob)"
+.PHONY: m2-double-rom
 
 # Gate: lives at SDRAM $06004900 but its bytes are placed at ROM file $024900
 # (the SDRAM image is boot-copied from there); link at the runtime address.

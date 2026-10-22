@@ -55,9 +55,11 @@ m2_cmd02_wrapper:
          * dispatch); preserve the pre-render state because the stock
          * handler destructively rewrites record fields in place (measured:
          * ~2.3k Master writes from the record loop per window). --- */
-        mov.l   L_win,r1
+        mov.l   L_block,r1
         mov.l   L_snap,r2
-        mov     #127,r4
+        mov     #3,r4
+        shll8   r4
+        add     #64,r4                 /* 832 longs = 0xD00 bytes */
 entry_snap:
         mov.l   @r1+,r0
         mov.l   r0,@r2
@@ -74,9 +76,11 @@ entry_snap:
         nop
 cont1:
         /* --- restore the pre-render window (undo the destructive pass) --- */
-        mov.l   L_win,r1
+        mov.l   L_block,r1
         mov.l   L_snap,r2
-        mov     #127,r4
+        mov     #3,r4
+        shll8   r4
+        add     #64,r4
 restore_loop:
         mov.l   @r2+,r0
         mov.l   r0,@r1
@@ -86,6 +90,12 @@ restore_loop:
         nop
 
         /* --- cold start? phase must be exactly 1 or 2 to be warm --- */
+        /* The double render is gated off by default: build the wrapper with
+         * --defsym VR60_M2_DOUBLE=1 to enable it. Measured 2026-10-21: with
+         * the full-block restore the pass-2 trap is gone but the handler
+         * still hangs in its pointer-chase loop at $0600116C — the handler's
+         * per-pass consumed state extends beyond any bounded restore set. */
+.ifdef VR60_M2_DOUBLE
         mov.l   L_phase,r0
         mov.b   @r0,r1
         mov     #1,r2
@@ -102,6 +112,10 @@ not_warm1:
         bra     warm
         nop
 not_warm2:
+.else
+        bra     rotate
+        nop
+.endif
         mov     #1,r1
         mov.b   r1,@r0                 /* phase = 1 */
         bra     rotate                  /* no second render on the first tick */
@@ -262,7 +276,9 @@ rotate:
         /* prev := snap (this tick's originals) for the next interpolation */
         mov.l   L_snap,r1
         mov.l   L_prev,r2
-        mov     #127,r4
+        mov     #3,r4
+        shll8   r4
+        add     #64,r4
 rotate_loop:
         mov.l   @r1+,r0
         mov.l   r0,@r2
@@ -285,8 +301,9 @@ restore:
         .align 2
 L_orig:         .long 0x06000CFC        /* stock cmd $02 handler (SDRAM) */
 L_win:          .long 0x2600C200        /* dynamic window, cache-through */
-L_snap:         .long 0x2601E000        /* this tick's pre-render snapshot */
-L_prev:         .long 0x2601E400        /* previous tick's originals */
+L_block:        .long 0x2600C000        /* full DREQ block landing, cache-through */
+L_snap:         .long 0x2601E000        /* this tick's pre-render block snapshot */
+L_prev:         .long 0x2601F000        /* previous tick's original block */
 L_phase:        .long 0x20004027        /* phase byte: COMM3 low — hardware reg, never scene-allocated */
 L_comm1lo:      .long 0x20004023        /* COMM1_LO (done bit 0) */
 L_comm0hi:      .long 0x20004020        /* COMM0_HI (command pending) */

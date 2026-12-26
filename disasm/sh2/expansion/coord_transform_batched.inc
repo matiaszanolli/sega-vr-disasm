@@ -1,5 +1,7 @@
 ; Relocated state machine (func_017-019) with coord_transform inlined
 ; 194 words = 388 bytes at $301300
+; func_020 is called in the on-chip overlay that $06003348 copies from $06003368
+; to $C0000000: $C0000000 + $34A0 - $3368 = $C0000138.
 
         dc.w    $4F22
         dc.w    $51E7
@@ -191,7 +193,7 @@
         dc.w    $AFE0
         dc.w    $0009
         dc.w    $0009
-        dc.w    $0202
-        dc.w    $34A0
+        dc.w    $C000        ; func_020 = $C0000138 (high)
+        dc.w    $0138        ; func_020 = $C0000138 (low)
         dc.w    $0009
         dc.w    $0009

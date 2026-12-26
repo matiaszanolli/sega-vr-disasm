@@ -365,6 +365,7 @@ When SH2 functions are tightly coupled (cross-function branching, shared delay s
 - Branch displacement recalculation is error-prone — verify every `BT`/`BF`/`BRA`/`BSR` target manually
 - Literal pools must be placed at even addresses after the code block (`.align 2`)
 - External function calls via `JSR @Rn` can share a single literal pool entry
+- Calls back into the original code must use the address where retail executes it. The block `$06003368-$060039AF` is copied to on-chip RAM by `$06003348` and entered at `$C0000000`-based addresses, so its callbacks are `$C0000000 + (addr - $06003368)`. Callees are PC-relative, so the callback address decides where the whole subtree runs. S-6 used the `$0202xxxx` cartridge alias, which put 32% of Master fetches in cart ROM.
 
 **Proven in S-6 (March 2026):** func_017-019 relocated to expansion $301300 (388B), coord_transform inlined at 3 sites, 8 external BSR→MOV.L+JSR, 20 branch displacements recalculated, 6 JMP trampolines. ~19,200 cycles/frame saved (~5% Slave SH2).
 

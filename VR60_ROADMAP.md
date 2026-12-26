@@ -288,8 +288,16 @@ from this list's order):
    C128/C178/C254 carry per-entity world transforms, then lerp them with the camera. If the
    probe's cost/risk balloons toward old-Q-028 territory, ship camera-only interpolation and
    leave entities at 20 Hz — camera smoothness carries most of the perceived gain.
-4. **Inner-loop placement:** span/Huffman inner loops in SDRAM-cache or on-chip RAM (Pipeline-1
-   precedent: 1,748 B on-chip SRAM).
+4. **Inner-loop placement:** retail runs the span block (`$06003368-$060039AF`, 402 longwords)
+   from Master on-chip RAM: `$06003348` copies it to `$C0000000`, time-sharing the 2 KB with
+   Pipeline 1. S-6 broke this by calling back through the cartridge alias
+   (`$020234A0`/`$0202350A`); the callbacks now target the overlay (`$C0000138`/`$C00001A2`).
+   The S-6 bodies themselves still run from expansion ROM. The Huffman renderer has zero
+   fetches in the 1P census window, so placing it gains nothing there.
+   **Timing-model defect:** `region_of()` in `vrd_timing.c` maps `$C0000000` to boot ROM and
+   charges 2 wait cycles per on-chip access (hardware: none, SH7604 8.4.8), so the M1 wait
+   totals include a false charge (net error against hardware unknown). Fix the model before
+   citing them or claiming a speedup for this change.
 
 Acceptance: 60 distinct pictures/sec from video across lifecycles, logic equivalence, adaptive
 fallback to 30 on overrun pictures (existing stall-retry semantics), long-run stability.

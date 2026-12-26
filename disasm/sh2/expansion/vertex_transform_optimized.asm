@@ -2,7 +2,7 @@
  * func_021_optimized: Coordinate Transform + Cull (with func_016 inlined)
  *
  * This is an optimized version of func_021 that inlines func_016 to eliminate
- * BSR/RTS call overhead. Located in expansion ROM at $300040.
+ * BSR/RTS call overhead. Active copy in expansion ROM at $3011E0.
  *
  * Original func_021: $0234C8 - $0234EA (36 bytes)
  * Optimized version: ~60 bytes (larger, but saves 6 cycles per call)
@@ -17,8 +17,12 @@
  *   R8 = data pointer
  *   R5 = output pointer
  *
- * Calls: $0202350A (absolute address for nested function)
- * Note: Uses JSR @Rn instead of BSR for cross-ROM calls
+ * Calls: $C00001A2 (nested function, on-chip overlay address)
+ * Note: Uses JSR @Rn instead of BSR for cross-ROM calls. The caller runs from the
+ *       402-longword overlay that $06003348 copies from $06003368 to $C0000000,
+ *       so the callback returns into it ($C0000000 + $350A - $3368).
+ *       WARNING: valid only while that overlay is resident. The dormant copy at
+ *       $300100 (Slave test code) must not be revived without loading it first.
  */
 
 .section .text
@@ -70,7 +74,7 @@ func_021_optimized:
     mov.l   r7,@-r15                /* Save R7 */
     mov.l   r8,@-r15                /* Save R8 */
 
-    /* Call nested function $0202350A using absolute addressing */
+    /* Call nested function $C00001A2 using absolute addressing */
     /* Original used: BSR $02350A with STS.L PR,@-R15 in delay slot */
     mov.l   .addr_nested_func,r0    /* Load absolute address */
     jsr     @r0                     /* Call nested function */
@@ -101,7 +105,7 @@ func_021_optimized:
     /* Literal pool - must be aligned */
 .align 4
 .addr_nested_func:
-    .long   0x0202350A              /* Absolute address of nested function (func_023+10) */
+    .long   0xC00001A2              /* Absolute address of nested function (func_023+10) */
 
 /*
  * End of func_021_optimized

@@ -111,3 +111,6 @@ analysis/agent-scratch/
 BLOG_*.md
 tools/libretro-profiling/mcx_frontend
 tools/libretro-profiling/vrd_fe
+
+# 497 MB evidence file, over GitHub's 100 MB limit; kept locally only
+analysis/evidence/vr60-q028-renderer-descriptor-probe/pre-capture/static-site-map-v6.json

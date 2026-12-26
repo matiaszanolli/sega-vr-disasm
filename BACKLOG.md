@@ -120,7 +120,7 @@ a current 1P “40 FPS achieved” claim.
 **References:** [OPTIMIZATION_PLAN.md](OPTIMIZATION_PLAN.md) §S-4
 
 ### S-6: SH2 coord_transform Inlining via Expansion ROM
-**Status:** DONE (2026-03-16)
+**Status:** DONE (2026-03-16); Phase B removed 2026-12-26 (see KNOWN_ISSUES.md), Phase A remains
 **Priority:** P2 — SH2 headroom for 60 FPS stability
 **What:** Inlined `coord_transform` (17% of Slave budget) at all 4 call sites by relocating code to expansion ROM, eliminating BSR/RTS overhead. Two phases:
 - **Phase A:** `vertex_transform` (func_021, standalone) → expansion $3011E0 with coord_transform inlined. JMP trampoline at $0234C8. Reuses proven January 2026 POC approach.

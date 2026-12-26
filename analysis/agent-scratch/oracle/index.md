@@ -450,7 +450,7 @@ Gradient strips:   ROM $025E3C = smooth color ramps (palette 32-253), 112 bytes
                    ROM $0286D4 = dithering/edge masks, 112 bytes
                    Both match func_065's 14×8 copy block size
 FIFO batching:     NOT feasible (B-009) — func_065 writes SDRAM not framebuffer
-S-6 coord_transform: DONE (March 2026) — inlined at all 4 call sites via expansion ROM
+S-6 coord_transform: quad block REMOVED 2026-12-26 (KNOWN_ISSUES.md); only func_021 remains. History (March 2026) — inlined at all 4 call sites via expansion ROM
                    Phase A: func_021 → expansion $3011E0 (96B), trampoline $0234C8
                    Phase B: func_017-019 state machine → expansion $301300 (388B), 6 JMP trampolines
                    Savings: ~19,200 cyc/frame (~5% Slave SH2), coord_transform 17% → ~12%
@@ -473,8 +473,8 @@ A-2 BLOCKERS (researched March 16, 2026):
     jump table $06000780 entry $01. Needs disassembly to identify render trigger subroutines
     and re-entry prevention mechanism. ROM offset $208A0 in code_20200.asm.
 
-Expansion ROM (post S-6): Free from $301490 (~1,018 KB, 99.8%)
-  Active: $300500 (B-005), $300700 (B-003), $3010F0 (B-004), $3011E0 (S-6A), $301300 (S-6B)
+Expansion ROM: $301300-$30148F freed 2026-12-26 (S-6 quad block removed)
+  Active: $300500 (B-005), $300700 (B-003), $3010F0 (B-004), $3011E0 (S-6A)
 
 MASTER SH2 COMMAND HANDLERS (all 7 disassembled March 16, 2026):
   $00 → $06000490: idle/no-op (just completion signal)
@@ -999,7 +999,7 @@ renderer bridging, authority, cadence, FPS, arbitrary interrupts, or real hardwa
 | Section packing constraint (code_6200, code_A200) | KNOWN_ISSUES.md §Section Packing | OPTIMIZATION_PLAN.md §S-4b |
 | Speed lookup table (384 entries, $19DA4, only ref = speed_interpolation) | disasm/sections/code_18200.asm (lines 3464+) | disasm/modules/68k/game/physics/speed_interpolation.asm |
 | entity_pos_update call sites (15+) and D2 load from A0+$06 | disasm/modules/68k/game/physics/entity_pos_update.asm line 25 | entity_render_pipeline*.asm, ai_entity_main_update_orch.asm |
-| S-6 coord_transform inlining (expansion ROM relocation) | disasm/sh2/expansion/coord_transform_batched.inc | KNOWN_ISSUES.md §SH2 State Machine Relocation |
+| S-6 coord_transform inlining (expansion ROM relocation) | disasm/sh2/expansion/vertex_transform_optimized.asm | KNOWN_ISSUES.md §SH2 State Machine Relocation |
 | A-2 Blocker 1 (FS swap timing, V-INT solution) | OPTIMIZATION_PLAN.md §A-2 Blocker 1 | docs/32x-hardware-manual.md (page 35) |
 | A-2 Blocker 2 (SH2 render trigger at $060008A0) | OPTIMIZATION_PLAN.md §A-2 Blocker 2 | disasm/sections/code_20200.asm (offset $208A0) |
 | SH2 Master cmd $01 handler ($060008A0) — render trigger | disasm/sections/code_20200.asm (offset $208A0) | analysis/68K_SH2_COMMUNICATION.md |

@@ -2,12 +2,10 @@
 ; vint_sprite_cfg_with_swap — V-INT State $001C: Sprite Config + Frame Swap
 ; ============================================================================
 ;
-; Wrapper for the original vdp_dma_xfer_setup_001aca handler.
-; Called from V-INT dispatch during VBlank (VBLK=1).
-;
-; Phase 8: 60 FPS triggers REMOVED. The state dispatcher now runs all states
-; per frame, and the unified V-INT handler ($0054) does all VDP work.
-; This wrapper is kept for non-racing modes that still use V-INT $001C.
+; UNREFERENCED: the V-INT table entry for state $001C points at the original
+; handler again. This wrapper flipped the framebuffer on every V-INT while
+; $C8D2 != 0, without waiting for the SH2, which tore 2P frames. The bytes
+; stay so that the code after them does not move.
 ;
 ; Entry: A5 = VDP control port (from V-INT dispatch)
 ; ============================================================================

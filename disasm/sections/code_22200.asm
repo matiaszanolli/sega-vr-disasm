@@ -1884,14 +1884,11 @@
 ; coord_transform: Coordinate Transformation Utility (34 bytes, $023368-$02338A)
 ; HOTSPOT: Called 4× per polygon (67,200 cycles/frame)
         include "sh2/generated/coord_transform.inc"
-; quad_helper: JMP trampoline to expansion ROM (26 bytes, $02338A-$0233A3)
-; S-6 Phase B: Redirects to relocated state machine at $301300
+; quad_helper: Quad batch entry (26 bytes, $02338A-$0233A3)
         include "sh2/generated/quad_helper.inc"
-; quad_batch_short: JMP trampolines to expansion ROM (112 bytes: $0233A4-$023413)
-; S-6 Phase B: Two entries → expansion $301336 (main) and $30138C (alt path)
+; quad_batch_short: Quad batch, two entries ($0233A4-$023413)
         include "sh2/generated/quad_batch_short.inc"
-; quad_batch_alt_short: JMP trampolines to expansion ROM (starts at $023414)
-; S-6 Phase B: Three entries → expansion $3013CA, $30140A, $301440
+; quad_batch_alt_short: Alternate quad batch (starts at $023414)
         include "sh2/generated/quad_batch_alt_short.inc"
 ; vertex_helper_short: Vertex processor helper (starts at $0234A0)
 ; Called by quad_batch_short/quad_batch_alt_short for vertex processing loop

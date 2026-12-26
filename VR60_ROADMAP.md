@@ -292,7 +292,8 @@ from this list's order):
    from Master on-chip RAM: `$06003348` copies it to `$C0000000`, time-sharing the 2 KB with
    Pipeline 1. S-6 broke this by calling back through the cartridge alias
    (`$020234A0`/`$0202350A`); the callbacks now target the overlay (`$C0000138`/`$C00001A2`).
-   The S-6 bodies themselves still run from expansion ROM. The Huffman renderer has zero
+   The S-6 quad block (func_017-019) was then removed: it froze 2P (see KNOWN_ISSUES.md).
+   Only the func_021 relocation remains. The Huffman renderer has zero
    fetches in the 1P census window, so placing it gains nothing there.
    **Timing-model defect:** `region_of()` in `vrd_timing.c` maps `$C0000000` to boot ROM and
    charges 2 wait cycles per on-chip access (hardware: none, SH7604 8.4.8), so the M1 wait
@@ -2147,7 +2148,7 @@ The planned staging model is:
 ### 7.10 Expansion ROM Memory Layout (Phase 4)
 
 ```
-$301300-$30148F  coord_transform_batched (388B)       — ACTIVE (S-6 Phase B)
+$301300-$30148F  free (S-6 Phase B block removed 2026-12-26)
 $301500-$3016AB  cmd $3F (428B)                       — BUILT/JT-INSTALLED; 1P trigger disabled
 $3016B0-$30175F  cmd $3E (176B)                       — BUILT; 1P mode 0 accepted/reachable, modes 1/2 disabled
 $301760-$3017AF  physics_divide (80B)                 — BUILT; dormant in current 1P

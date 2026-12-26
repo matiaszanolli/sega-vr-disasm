@@ -262,6 +262,8 @@ A-1 (camera interpolation)   ✓ DONE — 40 FPS with zero physics changes
 
 ### S-6: SH2 coord_transform Inlining — DONE (2026-03-16)
 
+**Update 2026-12-26:** Phase B (the quad block at `$301300`) was removed; only Phase A remains. The savings below are historical. See [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+
 `coord_transform` was the #1 Slave SH2 hotspot at **17% of frame time** (34 bytes, called 4× per polygon from func_017, func_018 alt, func_019, func_021). Inlining at all 4 call sites eliminates BSR/RTS overhead (~6 cycles × 3,200 calls/frame = ~19,200 cycles).
 
 **Implementation:** Two phases targeting the two types of call sites:
@@ -342,7 +344,7 @@ Currently 14 `sh2_send_cmd` calls per frame. Some may be combinable (adjacent me
 
 ```
 S-5 (behind-camera cull)     — NEEDS RE-EVALUATION (S-1 data structures unused)
-S-6 (coord_transform inline)  — DONE (2026-03-16, ~5% Slave reduction)
+S-6 (coord_transform inline)  — Phase A only (Phase B removed 2026-12-26)
 S-7 (DMAC block copies)      → S-8 (Master vertex transform)
 S-9 (frustum pre-cull)       — NEEDS RE-EVALUATION (must target correct rendering path)
 S-2 (reduce cmd count)       — independent
@@ -512,7 +514,7 @@ Active handlers (~2.5 KB used):
   $3010F0  cmd22_single_shot (176B) — B-004 (longword copy + inline COMM cleanup)
   $3011A0  vis_bitmask_handler (64B) — DORMANT (S-1c reverted, JT restored)
   $3011E0  vertex_transform_optimized (96B) — ACTIVE (S-6 Phase A, trampoline $0234C8)
-  $301300  coord_transform_batched (388B) — ACTIVE (S-6 Phase B, trampolines $02338A-$02349F)
+  $301300  free (S-6 Phase B removed 2026-12-26)
 
   Pipeline 2 rendering functions (SDRAM, NOT expansion):
     $06003024  main_coordinator_short — display list dispatch (BSRF)

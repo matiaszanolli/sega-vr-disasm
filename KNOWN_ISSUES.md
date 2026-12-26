@@ -349,25 +349,36 @@ for addr in range(section_start, section_end, 2):
 
 **Rule:** Before placing a literal at any address, scan the entire section for `$Dnxx` opcodes that resolve to that address.
 
-### Successful Pattern: SH2 State Machine Relocation via Expansion ROM (S-6)
+### SH2 State Machine Relocation via Expansion ROM (S-6 quad block: removed 2026-12-26)
 
-When SH2 functions are tightly coupled (cross-function branching, shared delay slots, state machine semantics), individual call-site modification is infeasible. Instead, **relocate the entire block** to expansion ROM:
+S-6 relocated func_017-019 (`$02338A-$02349F`) to expansion `$301300` behind JMP trampolines. It shipped three defects that 1P tests did not catch, so the block is back to retail code:
 
-1. Copy the full state machine block (e.g., func_017-019, 278 bytes) to expansion ROM
-2. Inline the target function (e.g., coord_transform) at each BSR call site within the block
-3. Convert external BSR calls (to functions outside the block) to `MOV.L literal,Rn` + `JSR @Rn` (uses shared literal pool)
-4. Recalculate ALL branch displacements within the relocated block
-5. Place JMP trampolines at each original entry point (6 bytes each: `MOV.L @(disp,PC),Rn` + `JMP @Rn` + literal)
-6. Verify: 3600-frame PicoDrive autoplay
+- Callbacks used the `$0202xxxx` cartridge alias, so the span pipeline ran from cart ROM (32% of Master fetches). Retail runs `$06003368-$060039AF` from on-chip RAM.
+- Both flag masks of func_018_alt/func_019 landed at `4n+2` addresses. `MOV.L @(disp,PC)` masks the low address bits, so 2P polygons were wrong.
+- With the masks fixed, the Master looped in span code about 30 s into a 2P race. Instruction not identified; removing the block cured it.
 
-**Key constraints:**
-- Expansion ROM is SH2-executable only — use `dc.w` raw opcodes, never 68K mnemonics
-- Branch displacement recalculation is error-prone — verify every `BT`/`BF`/`BRA`/`BSR` target manually
-- `MOV.L @(disp,PC)` literals must be 4-byte aligned; the CPU masks the low address bits, so a literal at `4n+2` silently loads the wrong longword. Relocating a block by an amount that is not a multiple of 4 breaks its embedded literals. S-6 did this to both flag masks of func_018_alt/func_019 (2P split-screen only, cmd `$04`), corrupting 2P rendering; corrected 2026-12-26. Verified by grafting S-6 onto the retail ROM: when routed into 2P by a patched menu choice, the current build freezes before reaching this code, with or without S-6 (cause untraced).
-- External function calls via `JSR @Rn` can share a single literal pool entry
-- Calls back into the original code must use the address where retail executes it. The block `$06003368-$060039AF` is copied to on-chip RAM by `$06003348` and entered at `$C0000000`-based addresses, so its callbacks are `$C0000000 + (addr - $06003368)`. Callees are PC-relative, so the callback address decides where the whole subtree runs. S-6 used the `$0202xxxx` cartridge alias, which put 32% of Master fetches in cart ROM.
+The `$3011E0` vertex transform (func_021) is still relocated.
 
-**Proven in S-6 (March 2026):** func_017-019 relocated to expansion $301300 (388B), coord_transform inlined at 3 sites, 8 external BSR→MOV.L+JSR, 20 branch displacements recalculated, 6 JMP trampolines. ~19,200 cycles/frame saved (~5% Slave SH2).
+**If relocating SH2 code again:**
+- Literals loaded by `MOV.L` must stay 4-byte aligned after the move.
+- Calls back into an overlay must use the on-chip address: `$C0000000 + (addr - $06003368)`.
+- Test 2P split-screen with cars moving on every track, not only 1P.
+- A savestate holds a copy of SH2 code in SDRAM and on-chip RAM. States taken before a code change jump to the old addresses; `vr60_control_bypass.mds` is stale for this reason.
+
+### Merged 2P Frame Loop (removed 2026-12-26)
+
+The VR60 one-frame version of `state_disp_005020` froze 2P as the race started: it issued cmd `$3E` transfers without waiting for the in-flight render command, and its mode-2 transfer is rejected by the current handler without an ACK. The stock three-state loop is restored. `state4_epilogue` and `camera_snapshot_wrapper` are now unreferenced.
+
+**Its V-INT wrappers had to go too.** States `$14` and `$1C` (table `$0016C6`, `$0016CE`)
+pointed at wrappers that also flipped the framebuffer whenever `$C8D2` was non-zero, without
+waiting for COMM1 "done". The merged loop never used those states, so restoring the three-state
+loop made them live. With the 2P parameter at `$C8D2` non-zero (`$FEB3` = 1 or 2) frames were
+shown half drawn. Both entries now point at the retail handlers. **Test 2P with `$FEB3` = 0, 1
+and 2, not only across tracks.**
+
+### OPEN: 68000 calls below $400000
+
+The ROM has `JSR`/`JMP` absolute targets such as `$0001C450` without the `$880000` base (the VR60 build has many; retail has no known live one). The hardware manual maps the cartridge there only while RV=1. PicoDrive runs them; a real 32X is expected to crash (inferred from the manual, not tested). Not yet fixed.
 
 ### Reverting SH2 dc.w — Literal Pool Values Must Be Byte-Verified
 

@@ -53,14 +53,14 @@ vr60_1p_staging_hook:
         beq.s   .q027_seed
         cmpi.b  #$01,d0
         bne.s   .original_calls
-        jsr     q027_cmd3f_transport
+        jsr     q027_cmd3f_transport+$00880000
         bra.s   .original_calls
 
 .q027_seed:
-        jsr     vr60_entity_stage
-        jsr     vr60_globals_stage
+        jsr     vr60_entity_stage+$00880000
+        jsr     vr60_globals_stage+$00880000
         move.b  #$00,COMM3
-        jsr     vr60_1p_entity_transfer
+        jsr     vr60_1p_entity_transfer+$00880000
         move.b  #$01,VR60_1P_FLAG
         bra.w   .original_calls
         else
@@ -99,10 +99,10 @@ vr60_1p_staging_hook:
         bra.w   .original_calls
 
 .q026_seed:
-        jsr     vr60_entity_stage
-        jsr     vr60_globals_stage
+        jsr     vr60_entity_stage+$00880000
+        jsr     vr60_globals_stage+$00880000
         move.b  #$00,COMM3
-        jsr     vr60_1p_entity_transfer
+        jsr     vr60_1p_entity_transfer+$00880000
         move.b  #$01,VR60_1P_FLAG
         bra.w   .original_calls
         else
@@ -111,7 +111,7 @@ vr60_1p_staging_hook:
         bne.s   .original_calls
 ; Mode 2 is an isolated lifecycle one-shot. Both arms stage the exact 15-entry
 ; AI table; only the six-byte ACTIVE slot starts transport.
-        jsr     vr60_ai_entity_stage              ; $FF9100-$FF9FFF -> $FF6B40-$FF7A3F
+        jsr     vr60_ai_entity_stage+$00880000              ; $FF9100-$FF9FFF -> $FF6B40-$FF7A3F
         nop                                       ; preserve fixed three-slot hook layout
         nop
         nop
@@ -120,7 +120,7 @@ vr60_1p_staging_hook:
         nop
         nop
         else
-        jsr     vr60_1p_ai_transfer_mode2_validation
+        jsr     vr60_1p_ai_transfer_mode2_validation+$00880000
         endif
         move.b  #$01,VR60_1P_FLAG
         bra.s   .original_calls
@@ -133,15 +133,15 @@ vr60_1p_staging_hook:
         bne.s   .globals_only
         endif
 ; --- First frame: player entity + globals staging (AI mode 2 remains gated) ---
-        jsr     vr60_entity_stage                 ; 256B player WRAM -> $FF6A00
-        jsr     vr60_globals_stage                 ; 64B scattered -> $FF6B00
+        jsr     vr60_entity_stage+$00880000                 ; 256B player WRAM -> $FF6A00
+        jsr     vr60_globals_stage+$00880000                 ; 64B scattered -> $FF6B00
         ifd     VR60_MODE0_ONLY
         ifd     VR60_MODE0_STAGE_CONTROL
         nop                                         ; paired stage-control: no DREQ
         nop                                         ; exact 6-byte replacement for JSR
         nop
         else
-        jsr     .mode0_transfer                    ; explicit mode 0 + DREQ transfer
+        jsr     .mode0_transfer+$00880000                    ; explicit mode 0 + DREQ transfer
         endif
         else
         ifd     VR60_MODE1_VALIDATION
@@ -149,7 +149,7 @@ vr60_1p_staging_hook:
         nop                                         ; mode 0 is neither repeated nor revalidated
         nop
         else
-        jsr     vr60_1p_entity_transfer            ; DREQ 320B -> SDRAM (cmd $3E mode 0)
+        jsr     vr60_1p_entity_transfer+$00880000            ; DREQ 320B -> SDRAM (cmd $3E mode 0)
         endif
         endif
 ; VALIDATION GATE: AI transfer stays disabled until a trustworthy control
@@ -177,17 +177,17 @@ vr60_1p_staging_hook:
         bra.w   vr60_1p_entity_transfer            ; tail-call; returns to first-hit block
         else
 ; --- Subsequent frames: globals only ---
-        jsr     vr60_globals_stage                 ; 64B scattered -> $FF6B00
+        jsr     vr60_globals_stage+$00880000                 ; 64B scattered -> $FF6B00
         ifd     VR60_MODE1_VALIDATION
         ifd     VR60_MODE1_STAGE_CONTROL
         nop                                         ; exact six-byte ACTIVE/CONTROL pair slot
         nop
         nop
         else
-        jsr     vr60_1p_globals_transfer_mode1_validation
+        jsr     vr60_1p_globals_transfer_mode1_validation+$00880000
         endif
         else
-        jsr     vr60_1p_globals_transfer           ; DREQ 64B -> SDRAM (cmd $3E mode 1)
+        jsr     vr60_1p_globals_transfer+$00880000           ; DREQ 64B -> SDRAM (cmd $3E mode 1)
         endif
         endif
 .relay:
@@ -214,12 +214,12 @@ vr60_1p_staging_hook:
 ; independently of this hook.
 ;        jsr     vr60_1p_comm_trigger                ; writes COMM3-5 + triggers cmd $3F
 .original_calls:
-        jsr     animated_seq_player+10
-        jsr     object_update
+        jsr     animated_seq_player+10+$00880000
+        jsr     object_update+$00880000
         ifd     VR60_MODE0_ONLY
         jmp     $00884D6A                              ; preserve exact accepted raw PC
         else
-        jmp     game_frame_orch_013_tail                 ; NOT rts — entered via
+        jmp     game_frame_orch_013_tail+$00880000                 ; NOT rts — entered via
                                                           ; JMP, no return addr
                                                           ; pushed for this frame
         endif

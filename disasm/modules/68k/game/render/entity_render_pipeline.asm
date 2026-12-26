@@ -21,7 +21,7 @@
 ; in code_1c200. The trampoline handles camera_state_selector, display
 ; offset clear, $C8D2 flag check, and either runs physics or skips.
 entity_render_pipeline:
-        jmp     vr60_physics_bypass_trampoline  ; 6B (replaces JSR camera+12 + MOVEQ #0,D0)
+        jmp     vr60_physics_bypass_trampoline+$00880000  ; 6B (replaces JSR camera+12 + MOVEQ #0,D0)
         MOVE.W  D0,$0044(A0)                    ; $005ABC ; clear display_offset
         MOVE.W  D0,$0046(A0)                    ; $005AC0 ; clear display_scale
         MOVE.W  D0,$004A(A0)                    ; $005AC4 ; clear display_aux
@@ -74,7 +74,7 @@ entity_render_pipeline_position_ai:
 ; --- Variant B: Reduced pipeline (non-player) ---
 ; VR60 Phase 4: first 8 bytes replaced with JMP to bypass trampoline.
 ; When $C8D2 set, skips physics+AI (handled by SH2 entity loop).
-        jmp     vr60_ai_bypass_trampoline_variant_b  ; 6B
+        jmp     vr60_ai_bypass_trampoline_variant_b+$00880000  ; 6B
         nop                                           ; 2B (pad to 8B)
 entity_render_pipeline_varb_physics:
         jsr     object_timer_expire_speed_param_reset(pc); $4EBA $25F8

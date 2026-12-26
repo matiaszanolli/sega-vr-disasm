@@ -64,7 +64,7 @@ game_frame_orch_013:
         ifd     VR60_HOOK_ROM
 ; Entered via JMP (no return address pushed), so the live hook must exit via
 ; JMP back to game_frame_orch_013_tail, never RTS.
-        jmp     vr60_1p_staging_hook                     ; 6B abs.l
+        jmp     vr60_1p_staging_hook+$00880000                     ; 6B abs.l
         nop                                              ; 2B pad (8B total)
         else
         jsr     animated_seq_player+10(pc)              ; $4EBA $6976

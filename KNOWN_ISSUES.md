@@ -376,9 +376,14 @@ loop made them live. With the 2P parameter at `$C8D2` non-zero (`$FEB3` = 1 or 2
 shown half drawn. Both entries now point at the retail handlers. **Test 2P with `$FEB3` = 0, 1
 and 2, not only across tracks.**
 
-### OPEN: 68000 calls below $400000
+### 68000 calls below $400000 (fixed 2026-12-26)
 
-The ROM has `JSR`/`JMP` absolute targets such as `$0001C450` without the `$880000` base (the VR60 build has many; retail has no known live one). The hardware manual maps the cartridge there only while RV=1. PicoDrive runs them; a real 32X is expected to crash (inferred from the manual, not tested). Not yet fixed.
+VR60 code called and jumped to bare file offsets (`jsr label` assembles `$0001C450`, not
+`$0089C450`). The hardware manual maps the cartridge there only while RV=1. PicoDrive runs such
+code anyway, so emulator tests do not catch it; a real 32X is expected to crash (inferred from
+the manual, not tested). 22 assembled sites and the flag-build sites now add `+$00880000`.
+
+**Rule:** every absolute `jsr`/`jmp` to a label below `$080000` is written `label+$00880000`.
 
 ### Reverting SH2 dc.w — Literal Pool Values Must Be Byte-Verified
 

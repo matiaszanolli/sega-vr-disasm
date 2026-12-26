@@ -158,17 +158,17 @@ state4_epilogue:
         tst.b   ($FFFFC8D2).w                   ; 4B — entity seeded in SDRAM?
         bne.s   .globals_only                    ; 2B — yes: skip entity staging
 ; --- First frame: full entity + globals + AI staging ---
-        jsr     vr60_entity_stage               ; 6B — 256B player WRAM→$FF6A00
-        jsr     vr60_globals_stage              ; 6B — 64B scattered→$FF6B00
-        jsr     vr60_entity_transfer            ; 6B — DREQ 320B→SDRAM (cmd $3E mode 0)
-        jsr     vr60_ai_entity_stage            ; 6B — 3840B AI WRAM→$FF6B40 (Phase 4)
-        jsr     vr60_ai_entity_transfer         ; 6B — DREQ 3840B→SDRAM (cmd $3E mode 2)
+        jsr     vr60_entity_stage+$00880000               ; 6B — 256B player WRAM→$FF6A00
+        jsr     vr60_globals_stage+$00880000              ; 6B — 64B scattered→$FF6B00
+        jsr     vr60_entity_transfer+$00880000            ; 6B — DREQ 320B→SDRAM (cmd $3E mode 0)
+        jsr     vr60_ai_entity_stage+$00880000            ; 6B — 3840B AI WRAM→$FF6B40 (Phase 4)
+        jsr     vr60_ai_entity_transfer+$00880000         ; 6B — DREQ 3840B→SDRAM (cmd $3E mode 2)
         move.b  #$01,($FFFFC8D2).w              ; 6B — mark entities seeded
         bra.s   .camera                          ; 2B
 .globals_only:
 ; --- Subsequent frames: globals only ---
-        jsr     vr60_globals_stage              ; 6B — 64B scattered→$FF6B00
-        jsr     vr60_globals_transfer           ; 6B — DREQ 64B→SDRAM (cmd $3E mode 1)
+        jsr     vr60_globals_stage+$00880000              ; 6B — 64B scattered→$FF6B00
+        jsr     vr60_globals_transfer+$00880000           ; 6B — DREQ 64B→SDRAM (cmd $3E mode 1)
 .camera:
 ; --- VR60 Phase 7: camera interpolation REMOVED (60 FPS physics handles it) ---
 ; --- Sound + viewport pickup from previous frame's cmd $3F ---
@@ -182,7 +182,7 @@ state4_epilogue:
         move.w  COMM5,$00FF618E                  ; 6B — viewport right
 ; --- Fire-and-forget: async block copies + physics via cmd $3F ---
 ; cmd $3F triggers Slave internally (after render state patcher completes)
-        jsr     vr60_comm_trigger               ; 6B — writes COMM3-5 + triggers cmd $3F
+        jsr     vr60_comm_trigger+$00880000               ; 6B — writes COMM3-5 + triggers cmd $3F
 ; --- VR60 Phase 8: state advance REMOVED (dispatcher runs all states per frame) ---
 ; --- V-INT state write REMOVED (dispatcher writes $0054 after all states complete) ---
         rts

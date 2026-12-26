@@ -91,7 +91,7 @@
         dc.w    $1E3C
         dc.w    $1E4D
         dc.w    $60A2
-        dc.w    $D105
+        dc.w    $D104        ; MOV.L flag test mask ($3013C4),R1
         dc.w    $2018
         dc.w    $8B09
         dc.w    $7AFC
@@ -101,10 +101,10 @@
         dc.w    $4F26
         dc.w    $000B
         dc.w    $0009
-        dc.w    $0000
+        dc.w    $FF00        ; $3013C4: flag test mask $FF00FF00 (must be 4-aligned)
         dc.w    $FF00
-        dc.w    $FF00
-        dc.w    $D10D
+        dc.w    $0000        ; padding
+        dc.w    $D12D        ; MOV.L flag keep mask ($301480),R1
         dc.w    $2109
         dc.w    $2A12
         dc.w    $7AFC
@@ -134,8 +134,8 @@
         dc.w    $7BE0
         dc.w    $AFDC
         dc.w    $0009
-        dc.w    $00FF
-        dc.w    $00FF
+        dc.w    $0009        ; unused padding
+        dc.w    $0009
         dc.w    $4F22
         dc.w    $51E7
         dc.w    $52E8
@@ -195,5 +195,5 @@
         dc.w    $0009
         dc.w    $C000        ; func_020 = $C0000138 (high)
         dc.w    $0138        ; func_020 = $C0000138 (low)
-        dc.w    $0009
-        dc.w    $0009
+        dc.w    $00FF        ; $301480: flag keep mask $00FF00FF (must be 4-aligned)
+        dc.w    $00FF

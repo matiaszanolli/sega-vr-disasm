@@ -363,7 +363,7 @@ When SH2 functions are tightly coupled (cross-function branching, shared delay s
 **Key constraints:**
 - Expansion ROM is SH2-executable only — use `dc.w` raw opcodes, never 68K mnemonics
 - Branch displacement recalculation is error-prone — verify every `BT`/`BF`/`BRA`/`BSR` target manually
-- Literal pools must be placed at even addresses after the code block (`.align 2`)
+- `MOV.L @(disp,PC)` literals must be 4-byte aligned; the CPU masks the low address bits, so a literal at `4n+2` silently loads the wrong longword. Relocating a block by an amount that is not a multiple of 4 breaks its embedded literals. S-6 did this to both flag masks of func_018_alt/func_019 (2P split-screen only, cmd `$04`), corrupting 2P rendering; corrected 2026-12-26. Verified by grafting S-6 onto the retail ROM: when routed into 2P by a patched menu choice, the current build freezes before reaching this code, with or without S-6 (cause untraced).
 - External function calls via `JSR @Rn` can share a single literal pool entry
 - Calls back into the original code must use the address where retail executes it. The block `$06003368-$060039AF` is copied to on-chip RAM by `$06003348` and entered at `$C0000000`-based addresses, so its callbacks are `$C0000000 + (addr - $06003368)`. Callees are PC-relative, so the callback address decides where the whole subtree runs. S-6 used the `$0202xxxx` cartridge alias, which put 32% of Master fetches in cart ROM.
 

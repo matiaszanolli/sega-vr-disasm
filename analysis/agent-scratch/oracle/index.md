@@ -943,6 +943,7 @@ renderer bridging, authority, cadence, FPS, arbitrary interrupts, or real hardwa
 | Topic | Primary | Secondary |
 |-------|---------|-----------|
 | **VR60 plan of record (2026-10-21 pivot: 20 Hz logic, 60 FPS display)** | VR60_ROADMAP.md §"Roadmap v2 — strategic pivot (2026-10-21)" | VR60_STATUS.md §"2026-10-21 goal pivot"; milestones M0–M5; decisions D-1–D-4 (offload track dormant, Q-028 deferred, logic-equivalence replaces CRC gates) |
+| **VR60 M1/M3 timing result (2026-12-26)** | VR60_ROADMAP.md §"Clean fixed-core baseline and 30 FPS gate" | VR60_STATUS.md §"2026-12-26 gate update"; `third_party/picodrive/pico/32x/vrd_timing.c` region_of fix; clear-overlap fails 30 FPS gate (p95 2.21–3.19 vs ≤1.9); higher-frame-rate work paused |
 | COMM register addresses + byte layout | analysis/COMM_REGISTERS_HARDWARE_ANALYSIS.md | analysis/68K_SH2_COMMUNICATION.md |
 | COMM hazards (races, write buffer, hazard rules) | analysis/COMM_REGISTERS_HARDWARE_ANALYSIS.md | KNOWN_ISSUES.md §COMM |
 | Master SH2 dispatch (COMM0 trigger/index, jump table) | analysis/architecture/MASTER_SH2_DISPATCH_ANALYSIS.md | analysis/68K_SH2_COMMUNICATION.md §B-004 |

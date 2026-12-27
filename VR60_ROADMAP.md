@@ -19,6 +19,78 @@ Everything below this header supersedes the Phase 0–7 plan and the 2026-08-13 
 as the *plan of record*. Those sections and their evidence archives remain below and in
 `VR60_STATUS.md` as history; nothing already validated is retracted.
 
+## Second-picture investigation (2026-12-26)
+
+Emulator measurements from scratch ROMs and a scratch copy of the timing core; nothing below is
+hardware-proven. It corrects M1 and M2 where they disagree.
+
+- **A second render can run.** After render 1 finishes, the 68000 re-sends the `$C000-C9FF`
+  block and issues cmd `$02` again. A changed heading or Z gave a different picture, 582 frames,
+  no hang. Calling the handler at `$06000CFC` again *without* a new push re-arms the DMA and
+  waits forever, which the M2 v5 analysis missed. Not yet shown: a buffer swap between the two
+  renders (both drew to the same back buffer), or real interpolation.
+- **Camera:** world position `$FF6116/6118/611A`, heading `$FF610A`. `$FF6100-610F` alone misses
+  the position. The M1/M2 runs held the view button (`0x100`), so the car was parked
+  (`0x001` accelerates).
+- **Time is the blocker.** One picture takes about 2.6-2.75 TV frames (p95 about 3.0-3.4) from
+  submission to completion. 30 pictures/sec needs 2.0 or less. Two pictures per 20 Hz tick is
+  40/sec, which needs 1.5.
+- **M1 wait totals were invalid:** `region_of()` in `vrd_timing.c` charged waits for
+  on-chip RAM. **Fixed 2026-12-26:** any address with `(a >> 29) > 1` now returns `RGN_NONE`
+  before area decode, so only bus areas 000/001 pay a memory cost; on-chip SRAM is wait-free.
+  The earlier scratch core's partial `$C0000000`-only workaround still mischarged the
+  cache-through on-chip alias and injected false bus contention into its `hwc` runs. Those
+  old `hwc` figures are **retracted**. Rebuild the core from repo source before using it.
+- **Possible gains:** the stages run in series. Overlapping the two buffer clears saves at most
+  about 0.42 frame; span rebalancing or cheaper drawing is also needed.
+
+### Clean fixed-core baseline and 30 FPS gate (2026-12-26)
+
+Measured with the corrected timing core rebuilt from repo source
+(`third_party/picodrive`, `region_of()` fixed as above), the default ROM
+`build/vr_rebuild.32x` (MD5 `6d76445c…2f297c`), the three VR60-011 track fixtures
+(`/tmp/vr30/arch/sources/{big-forest,acropolis,bay-bridge}-input.csv`, 3000-frame window,
+999-1000 pictures per track), under four models: `plain`, `emu`, `hw`
+(`HW_MODEL=1 SH2_X=3.0`), and `hwc` (`hw` + `BUSC=1`). **`hw` and `hwc` are not in the repo
+source**: they exist only in a scratch core (`/tmp/vr31/pd`), so only `plain`/`emu`-style runs
+can be reproduced from `third_party/picodrive`. Values are mean / p95 TV frames from
+picture submission to completion:
+
+| model | baseline mean | baseline p95 | clear-overlap scratch `s1` mean | `s1` p95 |
+|---|---|---|---|---|
+| plain | 2.062–2.156 | 2.336–2.434 | 1.938–2.033 | 2.212–2.312 |
+| emu | 2.677–2.790 | 3.168–3.315 | 2.604–2.674 | 3.069–3.194 |
+| hw | 2.115–2.192 | 2.477–2.588 | 2.098–2.175 | 2.460–2.568 |
+| hwc | 2.197–2.249 | 2.535–2.654 | 2.179–2.231 | 2.516–2.636 |
+
+`s1` is the scratch clear-overlap build (Master synchronous VDP fill moved to Slave dispatch
+slot 8; first completion value changes 4 -> 8). Its rendered payloads match baseline
+byte-for-byte in `plain` and `hw` (0 payload mismatches across the three tracks). Its gain is
+only 0.02–0.12 frame mean/p95: the clear is VDP/DREQ wait, not useful CPU work, and moving it
+adds DREQ wait on the already-busier Slave.
+
+**Gate decision: FAIL — stop higher-frame-rate work.** The M3 30 FPS gate requires 95% of
+pictures under 1.9 frames. `s1` fails in every model and track (best p95 2.212 plain, 2.460
+hw, 2.516 hwc, 3.069 emu). Even the impossible zero-overhead floor — counting only measured
+instruction work on on-chip SRAM/SDRAM/ROM, ignoring COMM/DREQ/VDP/memory waits and all
+serialization, and allowing arbitrary ideal work redistribution between the two SH2s — has
+per-picture p95 floors of: plain 1.24–1.31 symmetric / 1.32–1.41 max-CPU; emu 1.74–1.80 /
+1.86–1.96; hw 1.76–1.84 / 1.90–1.96; hwc 1.83–1.91 / 1.99–2.05. Thus sharing span work alone
+cannot reach the gate in `hw`/`hwc`; per-picture work and the serialized stages must shrink
+materially first. Per the roadmap gate rule, `s1` is **not integrated** and higher-frame-rate
+work is paused. Default ROM and ordinary behavior remain stock-loop unchanged.
+
+**Span sharing (estimate only, not prototyped).** Splitting span-stage work exactly 50/50 still
+leaves p95 at 2.73-2.99 (`emu`, full replays), 2.16-2.36 (`hw`) and 2.67-2.94 (`hwc`). Both CPUs
+would have to walk the whole back-to-front polygon list, and SH2 frame-buffer access is not
+allowed during an auto-fill, so a realistic gain is about 0.15-0.25 frame. Untested lead: 55-75%
+of the Slave's auto-fills are 3 words or shorter and might be cheaper as plain writes.
+
+**Settle the timing model first.** PicoDrive clocks the SH2s at 2.4x the 68000 (`pico/pico.h`,
+console: 3x) although the timing core also charges memory waits, and halts the Master during the
+DREQ transfer (`pico/32x/sh2soc.c`, marked `HACK`). `emu` therefore probably overstates frame
+times. Neither model has been compared with hardware.
+
 ## Why the pivot is the realistic path
 
 1. **Scaling the logic rate is proven broken on this game.** The March experiment stepped the
@@ -271,6 +343,11 @@ whatever M1 said must move to fit a picture into two frames. Target: steady 30 p
 across all three VR60-011 lifecycles, logic equivalent, single accepted gate. This is the
 first user-visible win and the de-risking checkpoint for M4's spend.
 
+**Gate not met (2026-12-26):** clean fixed-core measurements (top of file) put every model's
+p95 at 2.21–3.19 frames; the clear-overlap prototype only reaches 2.21–3.19 and even the
+zero-overhead work-only floor is at/above 1.9 in `hw`/`hwc`. Per the gate rule, do not proceed
+to M4 or integrate `s1`; reduce per-picture work and stage serialization first.
+
 ### M4 — the 60 FPS campaign
 
 Fit one picture per TV frame. In likely order of leverage (decide from M1's slack map, not
@@ -295,10 +372,10 @@ from this list's order):
    The S-6 quad block (func_017-019) was then removed: it froze 2P (see KNOWN_ISSUES.md).
    Only the func_021 relocation remains. The Huffman renderer has zero
    fetches in the 1P census window, so placing it gains nothing there.
-   **Timing-model defect:** `region_of()` in `vrd_timing.c` maps `$C0000000` to boot ROM and
-   charges 2 wait cycles per on-chip access (hardware: none, SH7604 8.4.8), so the M1 wait
-   totals include a false charge (net error against hardware unknown). Fix the model before
-   citing them or claiming a speedup for this change.
+   **Timing-model defect (fixed 2026-12-26):** `region_of()` in `vrd_timing.c` mapped
+   `$C0000000` (and other on-chip aliases) to boot ROM and charged false wait cycles. The
+   fixed classifier returns `RGN_NONE` for `(a >> 29) > 1`; earlier wait totals and old `hwc`
+   contention results are superseded by the clean baseline at the top of this file.
 
 Acceptance: 60 distinct pictures/sec from video across lifecycles, logic equivalence, adaptive
 fallback to 30 on overrun pictures (existing stall-retry semantics), long-run stability.

@@ -27,6 +27,25 @@ Consequences:
 - Acceptance for render-cadence changes uses **logic-equivalence gates** (state chronology,
   callers, COMM, results), not framebuffer-CRC equality (decision D-4).
 
+## 2026-12-26 gate update: timing model fixed, 30 FPS gate failed
+
+- `region_of()` in `third_party/picodrive/pico/32x/vrd_timing.c` now returns `RGN_NONE` for
+  `(a >> 29) > 1`, so on-chip SRAM/aliases are wait-free instead of charged as boot ROM.
+  M1 wait totals and earlier `hwc` contention results from the partial workaround are
+  superseded by the clean fixed-core baseline at the top of `VR60_ROADMAP.md`.
+- Clear-overlap scratch `s1` was re-measured on the three tracks under `plain`/`emu`/`hw`/`hwc`
+  (`3000`-frame windows): payloads match baseline byte-for-byte in `plain`/`hw`, but the gain
+  is only `0.02–0.12` frame mean/p95 and every result still fails the 30 FPS gate
+  (p95 `2.21–3.19` vs `<=1.9`). Even the zero-overhead work-only floor is `1.90–2.05` p95 in
+  `hw`/`hwc`. **Gate FAIL -> higher-frame-rate work is paused per the gate rule.**
+- `s1` is not integrated; no render-cadence ROM change was made. The ordinary default remains
+  the stock-loop build, and M2/M3 substrate files stay dormant behind their existing defines.
+  All figures are emulator timing-model output, not real-hardware proof. `hw`/`hwc` exist only
+  in a scratch core, not in the repo source.
+- Span sharing between the SH2s was estimated, not built: even an exact 50/50 split misses the
+  gate in every model. The timing model itself is in doubt (SH2 clock, DREQ halt); see the
+  roadmap.
+
 ## Current truth
 
 | Area | Present in the ROM | Active in normal 1-player racing | Validated |
@@ -54,16 +73,20 @@ Consequences:
 - `$0600C218` is not the descriptor block read by the per-frame cmd `$02` racing renderer. That renderer consumes the C128/C178/C254 descriptor families. The original 5F-1 bridge specification and its C218 probe conclusion are superseded.
 - The historical “40 FPS achieved / 60 FPS one blocker away” summary does not describe this branch's currently proven 1P state. Earlier interpolation and profiling results remain useful history, but they are not a current acceptance result.
 
-## Current milestone: M0 complete, M1 active
+## Current milestone: M0 complete, M1 measured; M3 gate failed (2026-12-26)
 
 **M0 (re-baseline) completed 2026-10-21.** The ordinary default is now the stock racing loop
-(decision D-1): SHA-256 `229c4595…ca1d1912` (4,128,768 bytes), stock two-JSR pair at file
-`$4D62`, all VR60 hooks dormant in source (`make hook-rom` opts back into the live hook;
+(decision D-1): all VR60 hooks dormant in source (`make hook-rom` opts back into the live hook;
 `make control-rom` pair isolation still PASSES). Real-core smoke and a bounded 1P diagnostic
 on the VR60-005 fixture passed: scene stable in `$0088xxxx`, `$C87E` cycling 0/4/8 at exactly
-20 Hz, max stall 1. **The active milestone is M1** — measure one picture end to end with the
-timing core (cadence from video/fingerprints, per-CPU per-stage costs, 68K per-state costs,
-slack map). See Roadmap v2 in `VR60_ROADMAP.md`.
+20 Hz, max stall 1.
+
+**2026-12-26:** the timing core defect was fixed and a clean 3-track, 4-model baseline was
+taken (roadmap top). The clear-overlap prototype fails the 30 FPS gate in every model
+(p95 `2.21–3.19` vs `<=1.9`; work-only p95 floor `1.90–2.05` in `hw`/`hwc`), so per the
+roadmap gate rule higher-frame-rate work is paused rather than advanced to M4. Next work on
+this track would need a materially cheaper/serialized-reduced picture, not clear or span
+redistribution alone. See Roadmap v2 in `VR60_ROADMAP.md`.
 
 ## Historical milestone record (pre-pivot): trustworthy baseline established
 

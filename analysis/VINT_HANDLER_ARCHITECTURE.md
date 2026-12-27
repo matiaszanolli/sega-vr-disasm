@@ -6,6 +6,10 @@
 > blocked first on a durable baseline and staged SH2/data-ownership integration. See
 > `../VR60_STATUS.md`.
 
+> **Update (2026-12-26):** `state_disp_005020` (2P) is the stock three-state loop again, and
+> V-INT `$14`/`$1C` use the retail handlers. `camera_snapshot_wrapper` and `state4_epilogue` are
+> no longer called, so descriptions of them below are historical. See `../KNOWN_ISSUES.md`.
+
 **Created:** 2026-03-16
 **Purpose:** Complete reference for the Vertical Interrupt dispatch system — state table, frame swap mechanism, and R-002 design notes for 60 FPS.
 

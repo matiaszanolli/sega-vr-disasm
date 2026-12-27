@@ -19,6 +19,16 @@ Everything below this header supersedes the Phase 0–7 plan and the 2026-08-13 
 as the *plan of record*. Those sections and their evidence archives remain below and in
 `VR60_STATUS.md` as history; nothing already validated is retracted.
 
+## Current direction (2026-12-26)
+
+The 30 FPS gate failed for reorganising the existing work (below). Next: measure what each visual
+feature costs to draw, in throwaway ROMs, to see whether drawing less can bring a picture under
+2 TV frames. No 32X hardware is available, so emulation is the reference; `emu` is the figure to
+beat. In-game rate measurement: `make fps-rom`.
+
+A possible follow-up, not started: correct PicoDrive's SH2 clock and DREQ stall in the local fork
+so that there is one timing figure instead of a range.
+
 ## Second-picture investigation (2026-12-26)
 
 Emulator measurements from scratch ROMs and a scratch copy of the timing core; nothing below is

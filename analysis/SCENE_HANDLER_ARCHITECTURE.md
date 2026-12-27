@@ -7,6 +7,10 @@
 > 005020 applies to that 2P-targeted path, not normal 1P. See
 > `VR60_DISPATCHER_ROUTING.md` and `../VR60_STATUS.md`.
 
+> **Update (2026-12-26):** `state_disp_005020` (2P) is the stock three-state loop again, and
+> V-INT `$14`/`$1C` use the retail handlers. `camera_snapshot_wrapper` and `state4_epilogue` are
+> no longer called, so descriptions of them below are historical. See `../KNOWN_ISSUES.md`.
+
 **Created:** 2026-03-16
 **Purpose:** Complete reference for the 68K scene handler system — the two-level dispatch, handler lifecycle, $C8A8 command staging, and the transition chain from boot through active racing. Prerequisite for Phase B camera interpolation extension.
 

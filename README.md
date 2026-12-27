@@ -2,28 +2,32 @@
 
 # Virtua Racing Deluxe (32X) — Full Disassembly & 60 FPS Research
 
-**Status (2026-07-21): buildable reconstruction; 60 Hz redesign in integration and validation**
+**Status (2026-12-26): buildable reconstruction; runs at the original 20 pictures/sec**
 
-A complete, buildable reconstruction of Virtua Racing Deluxe for the Sega 32X, with the original 68000 and SH2 code translated and organized for continued reverse engineering. The active branch is investigating a true 60 Hz redesign, but it does **not** currently have a validated 60 FPS—or validated 40 FPS—1-player result.
+A complete, buildable reconstruction of Virtua Racing Deluxe for the Sega 32X, with the original 68000 and SH2 code translated and organized for continued reverse engineering. The active branch is researching a higher display rate while game logic stays at 20 Hz. It does **not** yet run faster than the original.
 
 > **Looking for the unmodified disassembly?** The byte-identical original code is preserved in the [`v5.0-freeze`](../../tree/v5.0-freeze) branch.
 
-## Current State (July 2026)
+## Current State (December 2026)
 
-The original 68000 physics, AI, collision, and render-preparation path remains authoritative in normal 1-player racing. A valid 1P state-8 hook is installed and cmd `$3E` player/global staging is enabled, but its previous long-run framebuffer-hash validation was invalidated by a savestate that freezes independently of the VR60 code.
+The ordinary ROM runs the stock game loop: **20 pictures/sec in 1P and 2P**, one per three
+V-blanks (measured with the in-game meter in PicoDrive). The 68000 is authoritative for physics,
+AI, collision and render preparation; the VR60 hooks are dormant in source.
 
-| Component | Current 1P status |
-|---|---|
-| `state_disp_004cb8` / `game_frame_orch_013` hook | Active; exact trace confirms about 20 Hz |
-| cmd `$3E` entity + globals transfer | Enabled; needs a trustworthy full-run revalidation |
-| cmd `$3E` AI transfer | Disabled; unverified |
-| cmd `$3F` SH2 physics/AI game-frame path | Built but disabled in 1P |
-| SH2 collision | Built and reference-tested, not wired |
-| SH2-to-render bridge | Not established; old patcher is a verified no-op |
-| 68000 physics bypass | Disabled; legacy path remains authoritative |
-| Current display/game rate | No accepted branch-wide FPS result yet |
+- **2P** runs again: the merged one-frame loop and the S-6 quad block were removed, and V-INT
+  states `$14`/`$1C` are back on the retail handlers.
+- **68000 calls** to VR60 code now use the `$880000` base (a real console is expected to crash
+  without it; untested).
+- **FPS meter:** `make fps-rom` builds `build/vr_fps.32x`.
+- **30 FPS gate: failed** with clear overlap (built) and span sharing (estimated). A study of
+  what each visual feature costs to draw is in progress (drawing less).
+- **No 32X hardware is available** (2026-12-26). Emulation is the reference until further notice;
+  treat PicoDrive's `emu` timing model as the figure to beat. It runs the SH2s below the console
+  clock and stalls the Master during DREQ, so it is probably pessimistic.
+- The `vr60_control_bypass` savestate and the VR60-011 fixtures hold old SH2 code. Regenerate
+  them, or overwrite that code at load, before using them.
 
-See [VR60_STATUS.md](VR60_STATUS.md) for the canonical status, acceptance definition, and immediate validation gate. The detailed investigation history remains in [VR60_ROADMAP.md](VR60_ROADMAP.md).
+See [VR60_STATUS.md](VR60_STATUS.md) for the canonical status and [VR60_ROADMAP.md](VR60_ROADMAP.md) for the history.
 
 ### What is solid
 
@@ -85,6 +89,7 @@ make all
 
 # Test in emulator (PicoDrive only — BlastEm has no 32X support)
 picodrive build/vr_rebuild.32x
+make fps-rom && picodrive build/vr_fps.32x   # with the on-screen FPS meter
 
 # Generic headless smoke only; --autoplay parks in scene $5586 and is NOT 1P GP acceptance
 cd tools/libretro-profiling
@@ -221,7 +226,7 @@ You must provide your own legal ROM dump:
 | Z80 CPU | Sound processing |
 | ROM Size | 4 MB with 1 MB expansion space |
 | Original FPS | ~20 (dispatcher cadence and conservative scheduling) |
-| Current FPS | **Not yet accepted for this branch**; original logic cadence is ~20 Hz |
+| Current FPS | 20 (in-game meter, PicoDrive) |
 | Next Target | **Validated 1P baseline and staged SH2 integration**, then true 60 Hz logic/display |
 
 ## Support

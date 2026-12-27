@@ -2,7 +2,7 @@
 
 Agent briefing for Virtua Racing Deluxe 32X disassembly/reassembly project.
 
-**Last Updated**: July 21, 2026
+**Last Updated**: December 26, 2026
 
 ## Agent Team (v4 — VR60)
 
@@ -23,22 +23,30 @@ and update the roadmap after every session.
 
 ## Current VR60 Integration Status
 
-The normal 1P route is `state_disp_004cb8`; `state_disp_005020` is 2P split-screen. The
-state-8 `game_frame_orch_013` hook is valid and repeats at about 20 Hz. In that hook, cmd
-`$3E` modes 0/1 (player entity and globals) are enabled but lack trustworthy long-run
-validation. AI transfer mode 2 and cmd `$3F` are disabled. The 68000 physics, AI,
-collision, and render-preparation path remains authoritative; the SH2 physics/AI/collision
-ports are built but do not control current 1P gameplay.
+**As of 2026-12-26.** The ordinary ROM runs the stock game loop: **20 pictures/sec in 1P and 2P**, one per three
+V-blanks (measured with the in-game meter in PicoDrive). The 68000 is authoritative for physics,
+AI, collision and render preparation; the VR60 hooks are dormant in source.
 
-The former 724-framebuffer-hash acceptance claim is retracted because the saved-state
-fixture later freezes with the VR60 hook bypassed. Do not publish a current 40/45 FPS or
-CPU-budget claim from that run. Establish a durable 1P control fixture first, then validate
-each stage independently. `VR60_STATUS.md` is authoritative when older documents disagree.
+- **2P** runs again: the merged one-frame loop and the S-6 quad block were removed, and V-INT
+  states `$14`/`$1C` are back on the retail handlers.
+- **68000 calls** to VR60 code now use the `$880000` base (a real console is expected to crash
+  without it; untested).
+- **FPS meter:** `make fps-rom` builds `build/vr_fps.32x`.
+- **30 FPS gate: failed** with clear overlap (built) and span sharing (estimated). A study of
+  what each visual feature costs to draw is in progress (drawing less).
+- **No 32X hardware is available** (2026-12-26). Emulation is the reference until further notice;
+  treat PicoDrive's `emu` timing model as the figure to beat. It runs the SH2s below the console
+  clock and stalls the Master during DREQ, so it is probably pessimistic.
+- The `vr60_control_bypass` savestate and the VR60-011 fixtures hold old SH2 code. Regenerate
+  them, or overwrite that code at load, before using them.
+
+`VR60_STATUS.md` is authoritative when older documents disagree.
 
 ## Build & Test
 
 ```bash
 make all          # Build 4MB ROM from disassembly
+make fps-rom      # Same ROM with the on-screen FPS meter (build/vr_fps.32x)
 make clean        # Remove build artifacts
 picodrive build/vr_rebuild.32x  # Test in emulator (PicoDrive only — BlastEm has NO 32X support)
 ```
@@ -96,7 +104,7 @@ disasm/vrd.asm (entry point)
 
 - **823 68K modules** (736 fully translated, 87 with remaining dc.w — all data, not code)
 - **All SH2 functions** integrated (92 function IDs via 89 .inc files, zero remaining)
-- **Current accepted rate**: no branch-wide 1P FPS result is accepted. The original game-logic cadence remains about 20 Hz; older 40/45 FPS observations are historical experiments pending a valid baseline.
+- **Current rate**: 20 pictures/sec in 1P and 2P (in-game meter, PicoDrive, 2026-12-26). Older 40/45 FPS observations are historical.
 - **60 Hz mechanism**: incomplete. V-INT/cadence experiments exist, but true 60 Hz still requires staged SH2 integration, a verified render bridge, authority transfer, collision wiring, and fixed-step scaling.
 - **Master SH2 commands**: 7 active ($00-$06) — all disassembled. See [SH2_COMMAND_HANDLER_REFERENCE.md](analysis/sh2-analysis/SH2_COMMAND_HANDLER_REFERENCE.md)
 
@@ -128,7 +136,7 @@ No direct cross-trigger. 68K submits to Master (COMM0) and Slave (COMM2) indepen
 
 **Dual rendering pipeline** (both on Slave):
 - **Pipeline 1**: On-chip SRAM ($C0000000, 1748B). Self-contained, zero wait states. 36 entities/frame in 3 batches. **Untouchable.**
-- **Pipeline 2**: SDRAM cache ($06003024 main_coordinator_short). coord_transform (12%), frustum_cull (12%), span_filler (8%). **Optimization target** — S-6 saved ~5%.
+- **Pipeline 2**: SDRAM cache ($06003024 main_coordinator_short). coord_transform (12%), frustum_cull (12%), span_filler (8%). **Optimization target**. Only the S-6 vertex transform remains; the quad block was removed 2026-12-26.
 
 ### Critical Constraint: Expansion ROM ($300000+)
 

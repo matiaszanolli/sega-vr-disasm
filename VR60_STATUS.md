@@ -1,12 +1,33 @@
 # VR60 Current Status
 
-**Canonical as of:** 2026-10-21
+**Canonical as of:** 2026-12-26
 
 **Branch:** `60fps_project`
 
 **Goal (2026-10-21 pivot):** Make Virtua Racing Deluxe display 60 distinct pictures per second in normal 1P racing while the 68000 game logic — physics, AI, collision, timers, sound, replays — keeps its original ~20 Hz cadence (one logic step per three vertical blanks) and remains behaviorally equivalent. Smoothness comes from interpolated re-rendering, not faster logic.
 
 This file is the short, current answer to “what works now?” Older roadmap entries and analysis reports preserve the investigation history, including hypotheses that were later disproved. When they disagree with this page, this page and the newest dated correction in `VR60_ROADMAP.md` take precedence.
+
+## Where things stand (2026-12-26)
+
+The ordinary ROM runs the stock game loop: **20 pictures/sec in 1P and 2P**, one per three
+V-blanks (measured with the in-game meter in PicoDrive). The 68000 is authoritative for physics,
+AI, collision and render preparation; the VR60 hooks are dormant in source.
+
+- **2P** runs again: the merged one-frame loop and the S-6 quad block were removed, and V-INT
+  states `$14`/`$1C` are back on the retail handlers.
+- **68000 calls** to VR60 code now use the `$880000` base (a real console is expected to crash
+  without it; untested).
+- **FPS meter:** `make fps-rom` builds `build/vr_fps.32x`.
+- **30 FPS gate: failed** with clear overlap (built) and span sharing (estimated). A study of
+  what each visual feature costs to draw is in progress (drawing less).
+- **No 32X hardware is available** (2026-12-26). Emulation is the reference until further notice;
+  treat PicoDrive's `emu` timing model as the figure to beat. It runs the SH2s below the console
+  clock and stalls the Master during DREQ, so it is probably pessimistic.
+- The `vr60_control_bypass` savestate and the VR60-011 fixtures hold old SH2 code. Regenerate
+  them, or overwrite that code at load, before using them.
+
+Sections below this one are history where they conflict with it.
 
 ## 2026-10-21 goal pivot
 

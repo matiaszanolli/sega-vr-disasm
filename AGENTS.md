@@ -2,7 +2,7 @@
 
 Agent briefing for Virtua Racing Deluxe 32X disassembly/reassembly project.
 
-**Last Updated**: October 21, 2026
+**Last Updated**: December 26, 2026
 
 ## Agent Team (v4 — VR60)
 
@@ -23,31 +23,30 @@ roadmap after every session.
 
 ## Current VR60 Integration Status
 
-**Goal (2026-10-21 pivot):** 60 distinct displayed pictures per second in normal 1P racing
-while the 68000 game logic keeps its original ~20 Hz cadence (one step per three vertical
-blanks) and stays behaviorally equivalent. Interpolation smooths rendering only; logic is
-never scaled. The plan of record is Roadmap v2 in `VR60_ROADMAP.md`: M0 re-baseline →
-M1 measure one picture per CPU per stage → M2 interpolated re-render prototype → M3 steady
-30 FPS gate → M4 60 FPS campaign → M5 durability/closure.
+**As of 2026-12-26.** The ordinary ROM runs the stock game loop: **20 pictures/sec in 1P and 2P**, one per three
+V-blanks (measured with the in-game meter in PicoDrive). The 68000 is authoritative for physics,
+AI, collision and render preparation; the VR60 hooks are dormant in source.
 
-Normal 1P uses `state_disp_004cb8`; `state_disp_005020` is 2P split-screen. The 1P
-state-8 hook is valid at about 20 Hz. The exact cmd `$3E` mode-0 transport passed its
-fresh 12-slot lifecycle gate and is the promoted ordinary default — until M0 switches the
-ordinary default back to the stock loop (decision D-1) so the display track measures a
-stock-equivalent racing loop. The offload/authority track (modes 1/2 promotion, cmd `$3F`
-shadow, SH2 physics/AI/collision dispatch) is dormant by decision, not "next up"; its
-validated stages stay validated. The 68000 physics, AI, collision, and render-preparation
-path remains authoritative. The former 724-hash acceptance result is retracted because the
-savestate freezes with the hook bypassed.
+- **2P** runs again: the merged one-frame loop and the S-6 quad block were removed, and V-INT
+  states `$14`/`$1C` are back on the retail handlers.
+- **68000 calls** to VR60 code now use the `$880000` base (a real console is expected to crash
+  without it; untested).
+- **FPS meter:** `make fps-rom` builds `build/vr_fps.32x`.
+- **30 FPS gate: failed** with clear overlap (built) and span sharing (estimated). A study of
+  what each visual feature costs to draw is in progress (drawing less).
+- **No 32X hardware is available** (2026-12-26). Emulation is the reference until further notice;
+  treat PicoDrive's `emu` timing model as the figure to beat. It runs the SH2s below the console
+  clock and stalls the Master during DREQ, so it is probably pessimistic.
+- The `vr60_control_bypass` savestate and the VR60-011 fixtures hold old SH2 code. Regenerate
+  them, or overwrite that code at load, before using them.
 
-Do not publish current 40/45 FPS or CPU-budget claims from that fixture. Acceptance for
-render-cadence changes uses logic-equivalence gates, not framebuffer-CRC equality
-(decision D-4). `VR60_STATUS.md` is authoritative when older documents disagree.
+`VR60_STATUS.md` is authoritative when older documents disagree.
 
 ## Build & Test
 
 ```bash
 make all          # Build 4MB ROM from disassembly
+make fps-rom      # Same ROM with the on-screen FPS meter (build/vr_fps.32x)
 make clean        # Remove build artifacts
 picodrive build/vr_rebuild.32x  # Test in emulator (PicoDrive only — BlastEm has NO 32X support)
 ```
@@ -106,7 +105,7 @@ disasm/vrd.asm (entry point)
 
 - **823 68K modules** (736 fully translated, 87 with remaining dc.w — all data, not code)
 - **All SH2 functions** integrated (92 function IDs via 89 .inc files, zero remaining)
-- **Current accepted rate**: no branch-wide 1P FPS result is accepted. Original game-logic cadence remains about 20 Hz; older 40/45 FPS observations are historical.
+- **Current rate**: 20 pictures/sec in 1P and 2P (in-game meter, PicoDrive, 2026-12-26). Older 40/45 FPS observations are historical.
 - **60 FPS mechanism (2026-10-21 pivot)**: decouple render cadence from the 20 Hz logic tick and re-render with interpolated camera/entity poses; incomplete. It requires the M1 per-CPU render budget measurement, an interpolated re-render, Master/Slave render pipelining, and per-picture cost cuts — not authority transfer or logic-rate scaling.
 - **Master SH2 commands**: 7 active ($00-$06) — all disassembled. See [SH2_COMMAND_HANDLER_REFERENCE.md](analysis/sh2-analysis/SH2_COMMAND_HANDLER_REFERENCE.md)
 
@@ -151,7 +150,7 @@ retail ROM (MD5 72b1ad0f…) is the final arbiter.
 
 **The two "pipelines"** (labels kept for continuity, CPU attribution per above):
 - **Pipeline 1**: On-chip SRAM ($C0000000, 1748B). Self-contained, zero wait states. 36 entities/frame in 3 batches. **Untouchable.**
-- **Pipeline 2**: SDRAM cache ($06003024 main_coordinator_short). coord_transform (12%), frustum_cull (12%), span_filler (8%). **Optimization target** — S-6 saved ~5% (attribution of these hotspots to a specific CPU: unverified).
+- **Pipeline 2**: SDRAM cache ($06003024 main_coordinator_short). coord_transform (12%), frustum_cull (12%), span_filler (8%). **Optimization target**. Only the S-6 vertex transform remains; the quad block was removed 2026-12-26 (attribution of these hotspots to a specific CPU: unverified).
 
 ### Critical Constraint: Expansion ROM ($300000+)
 

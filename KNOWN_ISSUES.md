@@ -488,6 +488,13 @@ Both produce the same result: handler returns to the dispatch loop. The differen
 
 ## Active Bugs
 
+### Unverified: VR60 trampolines can skip 68000 physics when `$C8D2` is non-zero
+
+The bypass trampolines at `$01C450`/`$01C476` test `$C8D2` and skip physics/AI, but retail uses
+that byte as a setup parameter (from a table indexed by `$C8CC`/`$FEB3`). In 2P (track 0),
+disabling the skip changed no frame and no speed. 1P with a non-zero value has not been tested.
+
+
 ### B-006 Race-Mode Crash (All Patches Reverted)
 **Status:** FIXED — all 3 B-006 patches reverted to original game code (2026-02-11)
 **Symptom:** ROM boots, menus work, crashes with stuck engine sound when entering race mode.

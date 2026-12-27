@@ -23,27 +23,36 @@
 ;   A palette entry also says whether its pixel is in front of the Genesis
 ;   layer, so only entries that are in front are considered.
 ;
+;   Menu transitions rebuild the line table a row at a time from a flat table
+;   (every line reading the same row). Drawing then would hit that shared row
+;   and smear the box down the screen, so nothing is drawn unless the box's
+;   seven line-table entries are distinct and evenly spaced.
+;
 ; COST
 ;   The swap sites run in V-blank and must finish in it. Each swap draws the
 ;   box straight to the frame buffer with longword writes and looks at 8
 ;   palette entries; only a few divisions are added once a second.
 ; ============================================================================
 
-; Work RAM. No code refers to it, and it stayed zero through menus, 1P races
-; and 2P races on all five tracks. ($FFC978 did not: 2P writes there.)
-FPS_VBL         equ     $FFFFE000       ; word: V-blanks since power on
-FPS_START       equ     $FFFFE002       ; word: FPS_VBL at window start
-FPS_SWAPS       equ     $FFFFE004       ; word: swaps in this window
-FPS_LAST        equ     $FFFFE006       ; word: FPS_VBL at previous swap
-FPS_HOLD        equ     $FFFFE008       ; word: longest hold in this window
-FPS_RATE        equ     $FFFFE00A       ; word: shown rate, tenths
-FPS_WORST       equ     $FFFFE00C       ; word: shown longest hold
-FPS_COLORS      equ     $FFFFE00E       ; word: foreground.b, background.b
-FPS_SCAN        equ     $FFFFE010       ; word: next palette entry to look at
-FPS_LO          equ     $FFFFE012       ; word: lowest brightness so far
-FPS_HI          equ     $FFFFE014       ; word: highest brightness so far
-FPS_FOUND       equ     $FFFFE016       ; word: foreground.b, background.b
-FPS_DIGITS      equ     $FFFFE018       ; 5 bytes: digit * 5 (font offset)
+; Work RAM $FF7A40-$FF7A5C, in the unused $FF7000-$FF7B7F. No literal address
+; in the original code falls there, and a trace of every work RAM access (races,
+; replay, 2P, Time Attack, menus) saw none. It is below $FF8000, so (xxx).w
+; cannot reach it. Do not use $FFC9A0-$FFEEFF: it can look unused, but 1P races
+; record the player's input there, one byte per update, for the replay.
+; The dormant VR60 code uses $FF7000-$FF7A3F and $FF7B40-$FF7B42.
+FPS_VBL         equ     $00FF7A40       ; word: V-blanks since power on
+FPS_START       equ     $00FF7A42       ; word: FPS_VBL at window start
+FPS_SWAPS       equ     $00FF7A44       ; word: swaps in this window
+FPS_LAST        equ     $00FF7A46       ; word: FPS_VBL at previous swap
+FPS_HOLD        equ     $00FF7A48       ; word: longest hold in this window
+FPS_RATE        equ     $00FF7A4A       ; word: shown rate, tenths
+FPS_WORST       equ     $00FF7A4C       ; word: shown longest hold
+FPS_COLORS      equ     $00FF7A4E       ; word: foreground.b, background.b
+FPS_SCAN        equ     $00FF7A50       ; word: next palette entry to look at
+FPS_LO          equ     $00FF7A52       ; word: lowest brightness so far
+FPS_HI          equ     $00FF7A54       ; word: highest brightness so far
+FPS_FOUND       equ     $00FF7A56       ; word: foreground.b, background.b
+FPS_DIGITS      equ     $00FF7A58       ; 5 bytes: digit * 5 (font offset)
 
 FPS_X           equ     140             ; left edge (even)
 FPS_Y           equ     2               ; top line
@@ -52,23 +61,23 @@ FPS_H           equ     7               ; box height
 
 ; --- V-INT entry: count the V-blank, then run the game's handler ---
 fps_vblank:
-        addq.w  #1,(FPS_VBL).w
+        addq.w  #1,(FPS_VBL).l
         jmp     $00881684
 
 ; --- Replaces "bchg #0,($FFFFC80C).w". Returns the same Z flag. ---
 fps_swap_hook:
         movem.l d0-d7/a0-a3,-(sp)
 
-        move.w  (FPS_VBL).w,d0
+        move.w  (FPS_VBL).l,d0
         move.w  d0,d1
-        sub.w   (FPS_LAST).w,d1         ; V-blanks the outgoing picture was held
-        move.w  d0,(FPS_LAST).w
-        cmp.w   (FPS_HOLD).w,d1
+        sub.w   (FPS_LAST).l,d1         ; V-blanks the outgoing picture was held
+        move.w  d0,(FPS_LAST).l
+        cmp.w   (FPS_HOLD).l,d1
         bls.s   .held
-        move.w  d1,(FPS_HOLD).w
+        move.w  d1,(FPS_HOLD).l
 .held:
-        addq.w  #1,(FPS_SWAPS).w
-        sub.w   (FPS_START).w,d0        ; D0 = window length so far
+        addq.w  #1,(FPS_SWAPS).l
+        sub.w   (FPS_START).l,d0        ; D0 = window length so far
         moveq   #60,d2
         btst    #6,$00A10001            ; PAL console?
         beq.s   .refresh
@@ -78,21 +87,21 @@ fps_swap_hook:
         blo.w   .access                 ; window shorter than a second
 
         mulu.w  #10,d2
-        mulu.w  (FPS_SWAPS).w,d2        ; swaps * refresh * 10
+        mulu.w  (FPS_SWAPS).l,d2        ; swaps * refresh * 10
         andi.l  #$0000FFFF,d0
-        move.w  d0,d3
-        lsr.w   #1,d3
+        move.l  d0,d3
+        lsr.l   #1,d3
         add.l   d3,d2                   ; round to nearest
         divu.w  d0,d2
-        move.w  d2,(FPS_RATE).w
-        move.w  (FPS_HOLD).w,(FPS_WORST).w
-        add.w   d0,(FPS_START).w
-        clr.w   (FPS_SWAPS).w
-        clr.w   (FPS_HOLD).w
+        move.w  d2,(FPS_RATE).l
+        move.w  (FPS_HOLD).l,(FPS_WORST).l
+        add.w   d0,(FPS_START).l
+        clr.w   (FPS_SWAPS).l
+        clr.w   (FPS_HOLD).l
 
 ; --- the new reading as font offsets ---
         moveq   #0,d0
-        move.w  (FPS_RATE).w,d0
+        move.w  (FPS_RATE).l,d0
         cmpi.w  #999,d0
         bls.s   .rate_ok
         move.w  #999,d0
@@ -101,18 +110,18 @@ fps_swap_hook:
         move.w  d0,d1                   ; whole pictures per second
         swap    d0
         mulu.w  #5,d0                   ; MULU writes all 32 bits
-        move.b  d0,(FPS_DIGITS+2).w     ; tenths
+        move.b  d0,(FPS_DIGITS+2).l     ; tenths
         moveq   #0,d0
         move.w  d1,d0
         divu.w  #10,d0
         move.w  d0,d1
         mulu.w  #5,d1
-        move.b  d1,(FPS_DIGITS).w       ; tens
+        move.b  d1,(FPS_DIGITS).l       ; tens
         swap    d0
         mulu.w  #5,d0
-        move.b  d0,(FPS_DIGITS+1).w     ; units
+        move.b  d0,(FPS_DIGITS+1).l     ; units
         moveq   #0,d0
-        move.w  (FPS_WORST).w,d0
+        move.w  (FPS_WORST).l,d0
         cmpi.w  #99,d0
         bls.s   .worst_ok
         move.w  #99,d0
@@ -120,10 +129,10 @@ fps_swap_hook:
         divu.w  #10,d0
         move.w  d0,d1
         mulu.w  #5,d1
-        move.b  d1,(FPS_DIGITS+3).w
+        move.b  d1,(FPS_DIGITS+3).l
         swap    d0
         mulu.w  #5,d0
-        move.b  d0,(FPS_DIGITS+4).w
+        move.b  d0,(FPS_DIGITS+4).l
 
 .access:
         btst    #7,$00A15100            ; FM=1: the SH2 owns the frame buffer
@@ -134,10 +143,10 @@ fps_swap_hook:
         bne.w   .done
 
 ; --- look at 8 palette entries, tracking the darkest and brightest ---
-        move.w  (FPS_SCAN).w,d0
+        move.w  (FPS_SCAN).l,d0
         bne.s   .scanning
-        move.w  #127,(FPS_LO).w
-        move.w  #-1,(FPS_HI).w
+        move.w  #127,(FPS_LO).l
+        move.w  #-1,(FPS_HI).l
 .scanning:
         lea     $00A15200,a0
         adda.w  d0,a0
@@ -160,34 +169,65 @@ fps_swap_hook:
         lsr.w   #5,d3
         andi.w  #$1F,d3
         add.w   d3,d4                   ; + blue
-        cmp.w   (FPS_LO).w,d4
+        cmp.w   (FPS_LO).l,d4
         bge.s   .not_darker
-        move.w  d4,(FPS_LO).w
-        move.b  d0,(FPS_FOUND+1).w
+        move.w  d4,(FPS_LO).l
+        move.b  d0,(FPS_FOUND+1).l
 .not_darker:
-        cmp.w   (FPS_HI).w,d4
+        cmp.w   (FPS_HI).l,d4
         ble.s   .skip
-        move.w  d4,(FPS_HI).w
-        move.b  d0,(FPS_FOUND).w
+        move.w  d4,(FPS_HI).l
+        move.b  d0,(FPS_FOUND).l
 .skip:
         addq.w  #1,d0
         dbra    d1,.entry
         andi.w  #$00FF,d0
-        move.w  d0,(FPS_SCAN).w
+        move.w  d0,(FPS_SCAN).l
         bne.s   .draw
-        move.w  (FPS_FOUND).w,(FPS_COLORS).w    ; a full pass is done
+        move.w  (FPS_FOUND).l,(FPS_COLORS).l    ; a full pass is done
 
 ; --- draw 7 lines: border, 5 glyph rows, border ---
 ; D6 = foreground xor background, D7 = background, each in all four bytes
 .draw:
-        move.b  (FPS_COLORS+1).w,d7
+; Only draw when the seven box lines are distinct, evenly spaced rows.
+; A flat/transition line table aliases them to one shared row.
+        lea     $00840000,a1
+        lea     FPS_Y*2(a1),a2
+        moveq   #0,d0
+        move.w  (a2)+,d0                ; offset of first box line, in words
+        cmpi.w  #$0100,d0               ; must be past the line table
+        blo.w   .done
+        cmpi.w  #$FFA8,d0               ; must leave room for the box
+        bhi.w   .done
+        moveq   #0,d1
+        move.w  (a2)+,d1                ; offset of second box line
+        move.w  d1,d3
+        sub.w   d0,d3                   ; line stride, in words
+        cmpi.w  #18,d3                  ; rows must not overlap (FPS_W/2)
+        blo.w   .done
+        cmpi.w  #$8000,d3
+        bcc.w   .done
+        move.w  d1,d0                   ; start from the second box line
+        cmpi.w  #$FFA8,d0
+        bhi.w   .done
+        moveq   #FPS_H-3,d2             ; check the remaining 5 entries
+.check_line:
+        add.w   d3,d0
+        move.w  (a2)+,d1
+        cmp.w   d0,d1
+        bne.w   .done
+        cmpi.w  #$FFA8,d1
+        bhi.w   .done
+        dbra    d2,.check_line
+
+        move.b  (FPS_COLORS+1).l,d7
         move.b  d7,d0
         lsl.w   #8,d7
         move.b  d0,d7
         move.w  d7,d0
         swap    d7
         move.w  d0,d7
-        move.b  (FPS_COLORS).w,d6
+        move.b  (FPS_COLORS).l,d6
         move.b  d6,d0
         lsl.w   #8,d6
         move.b  d0,d6
@@ -246,7 +286,7 @@ fps_swap_hook:
         lea     .slot(pc),a0
         move.b  0(a0,d0.w),d0
         ext.w   d0
-        lea     (FPS_DIGITS).w,a0
+        lea     (FPS_DIGITS).l,a0
         moveq   #0,d1
         move.b  0(a0,d0.w),d1           ; font offset
         add.w   d4,d1

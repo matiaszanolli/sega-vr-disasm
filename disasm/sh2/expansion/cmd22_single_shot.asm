@@ -3,6 +3,11 @@
  * Expansion ROM Address: $3010F0 (SH2: $023010F0)
  * Size: 176 bytes (162 bytes code + 14 bytes literal pool)
  *
+ * STATUS: DORMANT / RETAINED, UNREFERENCED (B-004 retired).
+ * Stock blocking cmd $22 protocol and stock dispatch entry ($06005198)
+ * were restored; do not re-enable without fixing the COMM2-6 collision
+ * with cmd $27 / cmd $25 / scene_finalize protocols.
+ *
  * Inline COMM cleanup protocol (Phase 2 optimization):
  *   Replaces func_084 JSR with inline byte/word-level COMM writes.
  *   After copy completes, the handler clears COMM1, sets COMM1_LO bit 0

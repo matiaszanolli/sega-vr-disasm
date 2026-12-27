@@ -1,6 +1,6 @@
 # VR60 Current Status
 
-**Canonical as of:** 2026-12-26
+**Canonical as of:** 2026-12-27
 
 **Branch:** `60fps_project`
 
@@ -8,24 +8,69 @@
 
 This file is the short, current answer to “what works now?” Older roadmap entries and analysis reports preserve the investigation history, including hypotheses that were later disproved. When they disagree with this page, this page and the newest dated correction in `VR60_ROADMAP.md` take precedence.
 
-## Where things stand (2026-12-26)
+## Where things stand (2026-12-27)
 
 The ordinary ROM runs the stock game loop: **20 pictures/sec in 1P and 2P**, one per three
-V-blanks (measured with the in-game meter in PicoDrive). The 68000 is authoritative for physics,
-AI, collision and render preparation; the VR60 hooks are dormant in source.
+V-blanks (measured with the in-game meter in PicoDrive: rate `20.0`, longest hold `03`). The
+68000 is authoritative for physics, AI, collision and render preparation; the VR60 hooks are
+dormant in source.
 
+- **B-003/B-004/B-005 COMM protocols retired in the ordinary default (2026-12-27).** The stock
+  blocking handshakes and stock dispatch entries for cmd `$22`/`$25`/`$27` are restored, along
+  with the retail Slave delay loop and `$020614-$020687` code. The async cmd27 doorbell,
+  single-shot cmd22 and single-shot cmd25 expansion handlers remain in source/ROM but are
+  dormant and unreferenced. This fixes the car-select slowdown; see the verification below.
 - **2P** runs again: the merged one-frame loop and the S-6 quad block were removed, and V-INT
   states `$14`/`$1C` are back on the retail handlers.
 - **68000 calls** to VR60 code now use the `$880000` base (a real console is expected to crash
   without it; untested).
-- **FPS meter:** `make fps-rom` builds `build/vr_fps.32x`.
-- **30 FPS gate: failed** with clear overlap (built) and span sharing (estimated). A study of
-  what each visual feature costs to draw is in progress (drawing less).
+- **FPS meter:** `make fps-rom` builds `build/vr_fps.32x` (MD5 `4ef6b98b82a32c17dcb8c12ab44c454e`).
+  The 2026-12-27 fixes changed the meter's 32-bit rounding shift from `move.w`/`lsr.w` to
+  `move.l`/`lsr.l` (the old code left garbage in the upper word and overflowed `DIVU.W`, which
+  displayed `12030` during a race), and skip drawing unless the box's seven line-table entries
+  are distinct, evenly spaced rows. During menu transitions the game rebuilds a flat line
+  table one row at a time; drawing into the shared row smeared the box into static vertical
+  bars. The corrected meter shows `200` (20.0 FPS) and worst hold `3`.
+- **30 FPS gate: failed** with clear overlap (built) and span sharing (estimated); higher-frame-rate
+  work remains paused. A study of what each visual feature costs to draw is in progress (drawing
+  less).
 - **No 32X hardware is available** (2026-12-26). Emulation is the reference until further notice;
   treat PicoDrive's `emu` timing model as the figure to beat. It runs the SH2s below the console
   clock and stalls the Master during DREQ, so it is probably pessimistic.
 - The `vr60_control_bypass` savestate and the VR60-011 fixtures hold old SH2 code. Regenerate
   them, or overwrite that code at load, before using them.
+
+Current default ROM `build/vr_rebuild.32x` MD5: `0d481edc1432eb20693a6433d1ebbe65`.
+
+### 2026-12-27 verification: car-select fix and stock-rate meter
+
+- **Restored ranges match retail byte-for-byte:** `$00E316-$00E466`, `$020608-$020687`, and
+  `$020808-$020817` (stock dispatch entries among the original table).
+- **Root cause:** B-003's async `sh2_cmd_27`, B-004's single-shot cmd `$22`, and B-005's
+  single-shot cmd `$25` collided with the Master `scene_finalize` COMM2 handshake and corrupted
+  Slave protocol state. Restoring the retail blocking protocols and dispatch removed the
+  interaction.
+- **Headless `--autoplay`, 1500 frames:** `new.scene` matches `ret.scene` for all 1500 rows.
+  The `$88E90C` car-select scene holds 73 frames (frames 880-952), matching retail instead of the
+  old 224-frame slowdown; no `HWVIOL` refills/writes; measurement log line count matches retail.
+- **Visual fingerprints vs retail:** `cram` 0 differences, `vsram` 0 differences, `vram` 176
+  frames differ (frames 547-739 and 958), `vdp` differs only at frame 391. The `vram`/`vdp`
+  differences are already present in the pre-restoration baseline (`cur.fp`) and therefore are
+  unrelated to the COMM restoration; the racing scenes (frames 1075-1499) match retail on all
+  four fingerprint channels. The remaining ROM differences are retained unrelated work (S-6
+  vertex transform and other prior changes) plus the dormant expansion handlers; the active
+  stock dispatch/protocol paths contain no B-003/B-004/B-005 code. cmd `$3E`/`$3F` dispatch
+  entries at `$020878-$020880` remain.
+- **Meter verification after the rounding and line-table fixes:** 1700-frame
+  `VRD_RAM_TRACE=FFE00A:2` trace shows rate `200` (20.0 FPS) on every frame through the racing
+  scenes (frames 1200-1700; menus show the expected non-racing values). At frames 1490 and 1500
+  the in-game debugger reads `FPS_RATE=$00C8` (200), `FPS_WORST=$0003`, `FPS_HOLD=$0003`.
+  1500-frame RGB565 captures compared against the default ROM show differences only inside the
+  meter box (`x=140-175`, `y=2-8`), including across menu transitions (previously vertical bars
+  spanned `y=0-223` there).
+- **Build check:** `make clean && make all` reproduces `0d481edc1432eb20693a6433d1ebbe65`;
+  `make fps-rom` reproduces `4ef6b98b82a32c17dcb8c12ab44c454e`. All measurements are
+  PicoDrive/timing-model output, not 32X hardware proof.
 
 Sections below this one are history where they conflict with it.
 

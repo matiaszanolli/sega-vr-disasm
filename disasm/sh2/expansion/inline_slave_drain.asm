@@ -4,6 +4,10 @@
  * Location: SDRAM at $06000608 (replaces original delay loop)
  * Size: MUST be <= 128 bytes (64 words) to fit delay loop space
  *
+ * STATUS: DORMANT / RETAINED, UNREFERENCED (B-003/B-004/B-005 retired).
+ * Stock Slave delay loop and retail $020614-$020687 code were restored;
+ * do not re-enable without fixing the COMM2-6 protocol collision.
+ *
  * PURPOSE
  * -------
  * Replaces the Slave SH2 delay loop with inline COMM7 doorbell

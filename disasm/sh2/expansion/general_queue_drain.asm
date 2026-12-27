@@ -4,6 +4,8 @@
  * Location: Expansion ROM at $301000 (SH2 address: 0x02301000)
  * Size: ~240 bytes (including literal pool)
  *
+ * STATUS: DORMANT / RETAINED, UNREFERENCED (Track 1 Phase 3 retired).
+ *
  * PURPOSE
  * -------
  * Drains a ring buffer of general SH2 command entries ($22, $25, $2F, $21).

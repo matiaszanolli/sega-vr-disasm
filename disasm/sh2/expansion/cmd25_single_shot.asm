@@ -3,7 +3,10 @@
  * Expansion ROM Address: $300500 (SH2: $02300500)
  * Size: 64 bytes (52 bytes code + 12 bytes literal pool)
  *
- * B-005: Converts the 3-phase sh2_send_cmd_wait protocol to single-shot.
+ * STATUS: DORMANT / RETAINED, UNREFERENCED (B-005 retired).
+ * Stock blocking cmd $25 protocol and stock dispatch entry ($06005024)
+ * were restored; do not re-enable without fixing the COMM2-6 collision
+ * with cmd $27 / cmd $22 / scene_finalize protocols.
  *
  * The original cmd $25 handler at $06005024 used a 3-phase COMM6 handshake:
  *   Phase 1: 68K writes A0 (source) to COMM4, SH2 acks via COMM6=0

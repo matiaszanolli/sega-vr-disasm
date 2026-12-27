@@ -42,15 +42,15 @@
 ;   0x300280-0x3002AB  slave_test_func (32 bytes)              — DORMANT (B-006 reverted)
 ;   0x300300-0x300325  vertex_transform_original_relocated      — DORMANT (B-006 reverted)
 ;   0x300400-0x300450  shadow_path_wrapper (~80 bytes)         — DORMANT (B-006 reverted)
-;   0x300500-0x300537  cmd25_single_shot (~56 bytes)           — ACTIVE  (B-005, JT $020814)
-;   0x300600-0x30067F  cmd27_queue_drain (128 bytes)           — DORMANT (superseded by inline drain at $020608)
-;   0x300700-0x30073F  slave_comm7_idle_check (64 bytes)       — ACTIVE  (B-003, trampoline $020608)
+;   0x300500-0x300537  cmd25_single_shot (~56 bytes)           — DORMANT (retained; B-005 JT restored to stock $06005024)
+;   0x300600-0x30067F  cmd27_queue_drain (128 bytes)           — DORMANT (B-003 retired; stock delay loop restored)
+;   0x300700-0x30073F  slave_comm7_idle_check (64 bytes)       — DORMANT (retained; B-003 trampoline removed)
 ;   --- Phase 1 allocations ---
 ;   0x300800-0x300BFF  cmdint_handler (1KB reserved)           — RESERVED (never activated)
 ;   0x300C00-0x300FFF  queue_processor (1KB reserved)          — RESERVED (never activated)
 ;   --- Track 1 Phase 3 ---
 ;   0x301000-0x3010EF  general_queue_drain (240 bytes)         — DORMANT (Track 1 Phase 3, deactivated)
-;   0x3010F0-0x30119F  cmd22_single_shot (176 bytes)           — ACTIVE  (B-004, JT $020808)
+;   0x3010F0-0x30119F  cmd22_single_shot (176 bytes)           — DORMANT (retained; B-004 JT restored to stock $06005198)
 ;   0x3011A0-0x3011DF  vis_bitmask_handler (64 bytes)          — DORMANT (S-1c reverted, JT restored)
 ;   0x3011E0-0x30123F  vertex_transform_optimized (96 bytes)  — ACTIVE  (S-6 Phase A, trampoline $0234C8)
 ;   0x301240-0x3014FF  Free (padding to cmd $3F)
@@ -243,10 +243,10 @@ shadow_path_wrapper:
         include "sh2/generated/shadow_path_wrapper.inc"
 
 ; ============================================================================
-; CMD25 SINGLE-SHOT HANDLER: 0x300500 — STATUS: ACTIVE (B-005, JT $020814)
+; CMD25 SINGLE-SHOT HANDLER: 0x300500 — STATUS: DORMANT (retained, unreferenced)
 ; ============================================================================
-; B-005: Single-shot decompression handler for cmd $25.
-; Replaces the 3-phase COMM6 handshake protocol with single-shot dispatch.
+; B-005 retired: stock blocking cmd $25 protocol and dispatch ($06005024)
+; restored. This handler remains in expansion ROM for reference only.
 ;
 ; Protocol (command $25 - single-shot):
 ;   COMM3:4 = A0 source ptr (with $02000000 cartridge-ROM prefix from 68K)
@@ -254,7 +254,7 @@ shadow_path_wrapper:
 ;   COMM0_LO = $25 (dispatch index), COMM0_HI = $01 (trigger)
 ;   SH2 clears COMM0_LO=$00 after reading params (handshake)
 ;
-; Entry: R8 = $20004020 (COMM base); dispatched via jump table $06000814
+; Entry: R8 = $20004020 (COMM base); formerly dispatched via JT $06000814
 ; Calls: decompressor at $06005058, hw_init_short at $060043F0
 ; Size: 64 bytes (52 code + 12 pool)
 ;
@@ -272,7 +272,7 @@ cmd25_single_shot:
         dcb.b   ($300600 - *), $FF
 
 ; ============================================================================
-; CMD27 QUEUE DRAIN: 0x300600 — STATUS: DORMANT (superseded by inline drain at $020608)
+; CMD27 QUEUE DRAIN: 0x300600 — STATUS: DORMANT (B-003 retired; retained only)
 ; ============================================================================
 ; Was: Async queue processor for cmd $27. Called by slave_work_wrapper when
 ; COMM7 = $27 (doorbell signal from 68K).
@@ -294,13 +294,13 @@ cmd27_queue_drain:
         include "sh2/generated/cmd27_queue_drain.inc"
 
 ; ============================================================================
-; SLAVE COMM7 IDLE CHECK: 0x300700 — STATUS: ACTIVE (B-003, trampoline $020608)
+; SLAVE COMM7 IDLE CHECK: 0x300700 — STATUS: DORMANT (retained, unreferenced)
 ; ============================================================================
-; Replaces Slave's 64-NOP delay loop with COMM7 doorbell check.
-; When COMM7 = $0027: clears COMM7, calls cmd27_queue_drain, returns to
-; command_loop. When COMM7 = 0: returns directly to command_loop.
+; B-003 retired: stock Slave delay loop restored at $020608-$020613 and the
+; $020608 trampoline JMP removed. When COMM7 = $0027 it clears COMM7, calls
+; cmd27_queue_drain, returns to command_loop; COMM7 = 0 returns directly.
 ;
-; Trampoline at $020608 (Slave delay loop) JMPs here.
+; Formerly trampolined from $020608 (Slave delay loop); no default caller.
 ; See: disasm/sh2/expansion/slave_comm7_idle_check.asm for full source
 ;
         dcb.b   ($300700 - *), $FF      ; Pad to 0x300700
@@ -347,8 +347,11 @@ general_queue_drain:
         include "sh2/generated/general_queue_drain.inc"
 
 ; ============================================================================
-; CMD22 SINGLE-SHOT HANDLER: 0x3010F0 — STATUS: ACTIVE (B-004, JT $020808)
+; CMD22 SINGLE-SHOT HANDLER: 0x3010F0 — STATUS: DORMANT (retained, unreferenced)
 ; ============================================================================
+; B-004 retired: stock blocking cmd $22 protocol and dispatch ($06005198)
+; restored. This handler remains in expansion ROM for reference only.
+;
 ; Inline COMM cleanup protocol (Phase 2 optimization):
 ;   Replaces hw_init_short JSR with inline byte/word-level COMM writes.
 ;   After copy, clears COMM1 + sets COMM1_LO bit 0, then clears COMM0_HI
@@ -357,7 +360,7 @@ general_queue_drain:
 ;     other → restore COMM0_HI=$01, return to dispatch loop
 ;     $00 → truly idle, exit
 ;
-; Jump table entry at $020808 = $023010F0 (B-004, set in code_20200.asm).
+; Formerly installed at JT $020808 (removed by stock dispatch restore).
 ;
 ; See: disasm/sh2/expansion/cmd22_single_shot.asm for source
 ;
@@ -780,6 +783,16 @@ q027_init:
         dcb.b   ($305000 - *),$FF
         assert  *=$305000,"M2 wrapper must start at file $305000"
         include "sh2/generated/m2_cmd02_wrapper.inc"
+        endif
+
+; ============================================================================
+; Reduced 1P race picture at 0x306000 (opt-in: make look-rom)
+; code_20200.asm and code_22200.asm hold the entry offsets.
+; ============================================================================
+        ifd     VR60_LOOK
+        dcb.b   ($306000 - *),$FF
+        assert  *=$306000,"look code must start at file $306000"
+        include "sh2/generated/look_1p.inc"
         endif
 
 ; ============================================================================

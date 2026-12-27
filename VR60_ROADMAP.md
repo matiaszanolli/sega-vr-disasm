@@ -19,12 +19,36 @@ Everything below this header supersedes the Phase 0–7 plan and the 2026-08-13 
 as the *plan of record*. Those sections and their evidence archives remain below and in
 `VR60_STATUS.md` as history; nothing already validated is retracted.
 
-## Current direction (2026-12-26)
+## Current direction (2026-12-27)
 
-The 30 FPS gate failed for reorganising the existing work (below). Next: measure what each visual
-feature costs to draw, in throwaway ROMs, to see whether drawing less can bring a picture under
-2 TV frames. No 32X hardware is available, so emulation is the reference; `emu` is the figure to
-beat. In-game rate measurement: `make fps-rom`.
+The 30 FPS gate failed for reorganising the existing work (below), and higher-frame-rate work
+remains paused. Next: measure what each visual feature costs to draw, in throwaway ROMs, to see
+whether drawing less can bring a picture under 2 TV frames. No 32X hardware is available, so
+emulation is the reference; `emu` is the figure to beat. In-game rate measurement: `make fps-rom`.
+
+**2026-12-27 — ordinary default restored to stock COMM protocols.** The B-003 async cmd `$27`,
+B-004 single-shot cmd `$22`, and B-005 single-shot cmd `$25` paths were interacting with the
+Master `scene_finalize` COMM2 handshake and corrupting Slave protocol state, causing the
+car-select slowdown. The ordinary default now restores the stock blocking `sh2_send_cmd_wait`,
+`sh2_wait_response`, `sh2_send_cmd`, and `sh2_cmd_27` bodies, the stock cmd `$22`/`$25` jump-table
+entries (`$06005198`/`$06005024`), and the retail Slave delay loop and `$020614-$020687` code.
+The B-003/B-004/B-005 handlers remain in source/expansion ROM but are dormant, retained, and
+unreferenced. Verification: 1500-frame headless `--autoplay` scene chronology matches retail
+exactly; the `$88E90C` car-select scene holds 73 frames (880-952) instead of the old 224; `cram`
+and `vsram` match retail with no differences, and racing frames 1075-1499 match on all
+fingerprints. The restored ranges match retail byte-for-byte. The default ROM is
+`build/vr_rebuild.32x`, MD5 `0d481edc1432eb20693a6433d1ebbe65`.
+
+**FPS meter corrections (2026-12-27).** `fps_swap_hook` now rounds with
+`move.l d0,d3; lsr.l #1,d3` instead of `move.w`/`lsr.w`; the 16-bit shift left stale upper bits
+and overflowed `DIVU.W`, showing `12030` during a race. It also skips drawing unless the box's
+seven line-table entries are distinct, evenly spaced rows; during menu transitions the line table
+is rebuilt a row at a time from a flat table, and writing into its shared row smeared the box
+into static vertical bars. The corrected opt-in ROM shows rate `200` (20.0 FPS) with worst hold
+`3` throughout racing (frames 1200-1700; debugger reads at 1490/1500: `FPS_RATE=$00C8`,
+`FPS_WORST=$0003`). Captured frames now differ from the default ROM only inside the meter box
+(`x=140-175`, `y=2-8`). `build/vr_fps.32x` MD5 `4ef6b98b82a32c17dcb8c12ab44c454e`.
+Measurements remain PicoDrive/timing-model output, not 32X hardware proof.
 
 A possible follow-up, not started: correct PicoDrive's SH2 clock and DREQ stall in the local fork
 so that there is one timing figure instead of a range.
@@ -58,7 +82,8 @@ hardware-proven. It corrects M1 and M2 where they disagree.
 
 Measured with the corrected timing core rebuilt from repo source
 (`third_party/picodrive`, `region_of()` fixed as above), the default ROM
-`build/vr_rebuild.32x` (MD5 `6d76445c…2f297c`), the three VR60-011 track fixtures
+`build/vr_rebuild.32x` (MD5 `6d76445c…2f297c`, the 2026-12-26 default before the 2026-12-27 COMM
+restoration; the current default is `0d481edc…ebbe65`), the three VR60-011 track fixtures
 (`/tmp/vr30/arch/sources/{big-forest,acropolis,bay-bridge}-input.csv`, 3000-frame window,
 999-1000 pictures per track), under four models: `plain`, `emu`, `hw`
 (`HW_MODEL=1 SH2_X=3.0`), and `hwc` (`hw` + `BUSC=1`). **`hw` and `hwc` are not in the repo

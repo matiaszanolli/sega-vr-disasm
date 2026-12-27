@@ -19,6 +19,8 @@ HOOK_ROM = $(BUILD_DIR)/vr60_hook_live.32x
 M2_ROM = $(BUILD_DIR)/vr60_m2_rerender.32x
 LEGACY_DEFAULT_ROM = $(BUILD_DIR)/vr60_legacy_default.32x
 FPS_ROM = $(BUILD_DIR)/vr_fps.32x
+LOOK_ROM = $(BUILD_DIR)/vr_look.32x
+SWAP30_ROM = $(BUILD_DIR)/vr_swap30.32x
 CONTROL_ROM = $(BUILD_DIR)/vr60_control_bypass.32x
 CONTROL_REFERENCE_ROM = $(BUILD_DIR)/vr60_live_reference.32x
 CONTROL_ROM_MANIFEST = $(TOOLS_DIR)/libretro-profiling/control_rom_pair.json
@@ -186,6 +188,43 @@ fps-rom: sh2-assembly | dirs
 	@echo "==> Assembling ROM with on-screen FPS meter..."
 	$(ASM) $(ASMFLAGS) -D VR60_FPS=1 -o $(FPS_ROM) $(M68K_SRC)
 	@echo "==> FPS ROM ready: $(FPS_ROM)"
+
+# FPS-meter ROM with a cheaper picture in 1P races, to judge the look.
+SH2_LOOK_SRC = disasm/sh2/expansion/look_1p.asm
+SH2_LOOK_BIN = $(BUILD_DIR)/sh2/look_1p.bin
+SH2_LOOK_INC = disasm/sh2/generated/look_1p.inc
+SH2_LOOK_CULL_INC = disasm/sh2/generated/frustum_cull_look.inc
+
+$(SH2_LOOK_BIN): $(SH2_LOOK_SRC) | dirs
+	@mkdir -p $(BUILD_DIR)/sh2
+	@echo "==> Assembling SH2: look_1p..."
+	$(SH2_AS) $(SH2_ASFLAGS) -o $(BUILD_DIR)/sh2/look_1p.o $<
+	$(SH2_OBJCOPY) -O binary $(BUILD_DIR)/sh2/look_1p.o $@
+	@echo "    Output: $@ ($$(wc -c < $@) bytes)"
+
+$(SH2_LOOK_INC): $(SH2_LOOK_BIN)
+	@echo "==> Generating dc.w include: look_1p.inc..."
+	@echo "; Auto-generated from $(SH2_LOOK_SRC)" > $@
+	@xxd -p $< | fold -w4 | awk '{print "        dc.w    $$" toupper($$1)}' >> $@
+
+# frustum_cull_short with its corner-routine BSR ($B072) sent to $0234D4.
+$(SH2_LOOK_CULL_INC): disasm/sh2/generated/frustum_cull_short.inc
+	@echo "==> Generating dc.w include: frustum_cull_look.inc..."
+	@test $$(grep -c 'B072' $<) -eq 1
+	@sed 's/B072/BFE1/' $< > $@
+
+.PHONY: look-rom
+look-rom: sh2-assembly $(SH2_LOOK_INC) $(SH2_LOOK_CULL_INC) | dirs
+	@echo "==> Assembling ROM with the reduced 1P race picture..."
+	$(ASM) $(ASMFLAGS) -D VR60_FPS=1 -D VR60_LOOK=1 -o $(LOOK_ROM) $(M68K_SRC)
+	@echo "==> Look ROM ready: $(LOOK_ROM)"
+
+# The look ROM showing three pictures per two game updates (30/sec).
+.PHONY: swap30-rom
+swap30-rom: sh2-assembly $(SH2_LOOK_INC) $(SH2_LOOK_CULL_INC) | dirs
+	@echo "==> Assembling ROM with 30 pictures/sec in 1P races..."
+	$(ASM) $(ASMFLAGS) -D VR60_FPS=1 -D VR60_LOOK=1 -D VR60_SWAP30=1 -o $(SWAP30_ROM) $(M68K_SRC)
+	@echo "==> Swap30 ROM ready: $(SWAP30_ROM)"
 
 hook-rom: $(HOOK_ROM)
 	@echo "==> VR60 live-hook (opt-in) ROM ready: $(HOOK_ROM)"
@@ -1084,17 +1123,17 @@ SH2_GEN_DRAIN_SRC = $(SH2_EXP_DIR)/general_queue_drain.asm
 SH2_GEN_DRAIN_BIN = $(BUILD_DIR)/sh2/general_queue_drain.bin
 SH2_GEN_DRAIN_INC = $(SH2_GEN_DIR)/general_queue_drain.inc
 
-# slave_comm7_idle_check (COMM7 doorbell handler for Slave idle loop)
+# slave_comm7_idle_check (COMM7 doorbell handler; retained dormant, B-003 retired)
 SH2_COMM7_CHECK_SRC = $(SH2_EXP_DIR)/slave_comm7_idle_check.asm
 SH2_COMM7_CHECK_BIN = $(BUILD_DIR)/sh2/slave_comm7_idle_check.bin
 SH2_COMM7_CHECK_INC = $(SH2_GEN_DIR)/slave_comm7_idle_check.inc
 
-# cmd22_single_shot (B-004 single-shot 2D block copy handler)
+# cmd22_single_shot (B-004 handler; retained dormant, stock dispatch restored)
 SH2_CMD22_SINGLE_SHOT_SRC = $(SH2_EXP_DIR)/cmd22_single_shot.asm
 SH2_CMD22_SINGLE_SHOT_BIN = $(BUILD_DIR)/sh2/cmd22_single_shot.bin
 SH2_CMD22_SINGLE_SHOT_INC = $(SH2_GEN_DIR)/cmd22_single_shot.inc
 
-# cmd25_single_shot (B-005 single-shot decompression handler)
+# cmd25_single_shot (B-005 handler; retained dormant, stock dispatch restored)
 SH2_CMD25_SINGLE_SHOT_SRC = $(SH2_EXP_DIR)/cmd25_single_shot.asm
 SH2_CMD25_SINGLE_SHOT_BIN = $(BUILD_DIR)/sh2/cmd25_single_shot.bin
 SH2_CMD25_SINGLE_SHOT_INC = $(SH2_GEN_DIR)/cmd25_single_shot.inc

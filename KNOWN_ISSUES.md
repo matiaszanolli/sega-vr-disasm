@@ -292,7 +292,7 @@ Original SH2 silicon has a documented bug (see [32x-hardware-manual-supplement-2
 
 ### COMM7 Signal Namespace Collision — Don't Broadcast Game Commands
 
-**Status:** Root cause of race-mode crash in B-006 activation (commits 651a415, 7bab6fc). **Fixed in B-003** (2026-02-14) by activating the async infrastructure correctly.
+**Status:** Root cause of race-mode crash in B-006 activation (commits 651a415, 7bab6fc). **Fixed in B-003** (2026-02-14) by activating the async infrastructure correctly. **B-003 itself was retired in the ordinary default on 2026-12-27** when the stock blocking COMM protocols and retail Slave delay loop were restored; see "B-003/B-004/B-005 COMM protocols retired (2026-12-27)" below. Never write game command bytes to COMM7.
 
 The `master_dispatch_hook` (B-006 Patch #2) was designed to write every game command byte to COMM7 so the Slave could "see" what the Master was dispatching. This is fundamentally wrong because **game command codes overlap with expansion ROM signal values**:
 
@@ -431,7 +431,9 @@ Both produce the same result: handler returns to the dispatch loop. The differen
 
 **Exception:** If a handler is a leaf function that doesn't save PR AND also modifies PR (impossible for a true leaf), JMP would break. In practice all non-trivial handlers save/restore PR.
 
-### Successful Async Pattern — sh2_cmd_27 via COMM Registers (B-003, Feb 2026)
+### Successful Async Pattern — sh2_cmd_27 via COMM Registers (B-003, Feb 2026; RETIRED 2026-12-27)
+
+**Status: dormant/retired in the ordinary default.** The async COMM7 doorbell and inline slave drain are no longer called. Together with B-004/B-005 they collided with the Master `scene_finalize` COMM2 handshake and corrupted Slave protocol state; stock blocking protocols and the retail Slave delay loop are restored. Source notes below are retained for reference only.
 
 **Works:** Direct parameter passing via COMM registers, bypassing Master SH2 entirely.
 
@@ -458,7 +460,9 @@ Both produce the same result: handler returns to the dispatch loop. The differen
 
 **Previous failed approaches (v1-v3):** Used Work RAM ring buffer ($FFFB00) readable from SH2 — impossible because SH2 cannot access 68K Work RAM. See "SH2 Cannot Access 68K Work RAM" and Abandoned Approaches table.
 
-### Successful Handshake Reduction — sh2_send_cmd Single-Shot (B-004, Feb 2026)
+### Successful Handshake Reduction — sh2_send_cmd Single-Shot (B-004, Feb 2026; RETIRED 2026-12-27)
+
+**Status: dormant/retired in the ordinary default.** Stock blocking `sh2_send_cmd` and the stock cmd `$22` dispatch (`$06005198`) are restored; the expansion handler is retained but unreferenced. See the retirement section below.
 
 **Works:** Replace 3-phase COMM6 handshake with single-shot COMM parameter write + jump table redirect to expansion ROM handler.
 
@@ -484,6 +488,22 @@ Both produce the same result: handler returns to the dispatch loop. The differen
 - [code_20200.asm](disasm/sections/code_20200.asm) line 778 (jump table patch)
 - [expansion_300000.asm](disasm/sections/expansion_300000.asm) (ROM layout)
 
+### B-003/B-004/B-005 COMM protocols retired (2026-12-27)
+
+**Symptom:** Car-select scene (`$88E90C`) held about 224 frames instead of retail's 73, and the game ran at a few FPS there (a separate 2P/merged-loop issue was already removed 2026-12-26).
+
+**Root cause:** B-003 async cmd `$27` (COMM7 doorbell + inline Slave drain), B-004 single-shot cmd `$22`, and B-005 single-shot cmd `$25` collided with the Master `scene_finalize` (`$06004334`) COMM2 handshake and corrupted Slave protocol state. Isolated tests of each optimization could not catch the interaction; retail failed only when the protocols were combined.
+
+**Fix (ordinary default):**
+- Restored stock blocking 68K bodies in `code_e200.asm`: `sh2_send_cmd_wait` (`$00E316`), `sh2_wait_response` (`$00E342`), `sh2_send_cmd` (`$00E35A`), and `sh2_cmd_27` (`$00E3B4`), byte-identical to retail over `$00E316-$00E466`.
+- Restored the retail Slave delay loop at `$020608-$020613` and retail code `$020614-$020687` in `code_20200.asm`.
+- Restored the stock cmd `$22` and `$25` jump-table entries (`$06005198` at `$020808`, `$06005024` at `$020814`). `$020808-$020817` matches retail.
+- Marked `inline_slave_drain.asm`, `slave_comm7_idle_check.asm`, `cmd22_single_shot.asm`, `cmd25_single_shot.asm`, and `general_queue_drain.asm` dormant/retained/unreferenced; their expansion ROM bytes remain for reference.
+
+**Verification (PicoDrive, not hardware):** `make clean && make all` builds default ROM MD5 `0d481edc1432eb20693a6433d1ebbe65`. Headless 1500-frame `--autoplay` scene chronology matches retail exactly; `$88E90C` holds 73 frames (880-952) vs the old 224; no `HWVIOL`; measurement log line count matches retail. `cram` and `vsram` fingerprints match retail exactly; `vram` differences on frames 547-739/958 and `vdp` at frame 391 already existed in the pre-restoration baseline and are unrelated retained work. Retained `cmd $3E`/`$3F` dispatch entries at `$020878-$020880` and the S-6 vertex transform were left untouched.
+
+**FPS meter follow-ups:** the opt-in meter's `fps_swap_hook` rounding bug (`move.w`/`lsr.w` leaving upper-word garbage before `DIVU.W`) was fixed to `move.l`/`lsr.l`, and drawing is now skipped unless the box's seven line-table entries are distinct, evenly spaced rows (otherwise flat transition line tables smear the box into vertical bars). The corrected `make fps-rom` build shows `20.0` FPS and worst hold `3` in racing. See the two "FPS Counter" sections below.
+
 ---
 
 ## Active Bugs
@@ -501,16 +521,30 @@ disabling the skip changed no frame and no speed. 1P with a non-zero value has n
 **Root cause:** Multiple interacting issues. Patch #2 (COMM7 broadcast) was the primary cause, but reverting Patch #2 alone was insufficient — Patches #1+#3 together also produced the same crash. Likely causes: shadow_path_wrapper's COMM7 barrier deadlocks the Master (blocks waiting for Slave to clear COMM7), and/or parallel vertex_transform execution on both CPUs creates data races on shared output buffers.
 **Fix:** Full revert of all 3 patches. Original game code restored at $0203CC, $02046A, $0234C8.
 
-### M0/M0b STOP + H-INT Spurious Wake (PARTIALLY FIXED)
-**Status:** Partially fixed. Main loop and wait_for_vblank now filter spurious wakes. Car selection screen improved from ~1 FPS to ~5 FPS but still slower than original (~20 FPS). Remaining cause unknown — likely a third STOP site or a different interaction (B-004 cmd22 timing, scene init state corruption, or VDP configuration issue).
+### M0/M0b STOP + H-INT Spurious Wake (FIXED; car-select slowdown closed 2026-12-27)
+**Status:** The STOP-filtering fix remains in source, and the remaining car-select slowdown was identified and fixed on 2026-12-27: it was the B-003/B-004/B-005 COMM protocol collision with `scene_finalize`, not a third STOP site. Stock blocking COMM protocols and the retail Slave delay loop are restored; the ordinary default now matches retail scene chronology in headless autoplay (car-select `$88E90C` holds 73 frames, matching retail).
 **Root cause (confirmed):** M0/M0b replaced spin-waits (`TST.W $C87A / BNE.S`) with `STOP #$2300` but removed the `$C87A` completion check. The H-INT vector at $0088170A is just `RTE` (the `vint_return` label). When H-INT fires during STOP, the CPU wakes and continues past STOP without checking if V-INT actually ran — causing the main loop to re-enter the frame handler or wait_for_vblank to return early.
 **Fix applied:** Added `TST.W $C87A / BNE.S` after both STOP sites (same-size replacement of NOP padding). Spurious wakes loop back to STOP instead of falling through.
-**Remaining issue:** Car selection screen (camera_selection_main_loop) still runs at ~25% of original speed. The improvement from 1 FPS → 5 FPS confirms H-INT wakes were a factor, but a secondary cause remains. Parked as isolated issue — other menus and racing work correctly.
+**Remaining issue (resolved 2026-12-27):** The car selection screen (camera_selection_main_loop) was still slow after the STOP fix. The residual slowdown was later traced to the B-003/B-004/B-005 COMM protocol collision and fixed by restoring the stock blocking protocols and retail Slave delay loop (see the retirement section above).
 **Rule:** When using STOP #$2300 on the 68K, ALWAYS add a completion flag check after it. STOP wakes on ANY interrupt at or above the mask level, not just the intended one.
 **Files:** `disasm/modules/68k/game/render/vdp_display_init.asm` (main loop), `disasm/modules/68k/frame/wait_for_vblank.asm`
 
+### FPS Counter — Flat/Transition Line-Table Vertical Bars (FIXED, 2026-12-27)
+**Status:** Fixed and verified in the opt-in `make fps-rom` build (`build/vr_fps.32x`, MD5 `4ef6b98b82a32c17dcb8c12ab44c454e`).
+**Symptom:** A few static vertical bars appeared during menu transitions.
+**Root cause:** The meter drew its 7-line box at each box row's line-table offset. Menu transitions rebuild the line table one entry at a time from a flat table where every display line points to the same pixel row. While any of rows `2-8` still used that shared row, the meter's writes corrupted it and the VDP repeated the box down the screen as vertical bars.
+**Fix:** Before drawing, verify the seven box line-table entries are past the line table, leave room in the 128KB buffer, and have a positive constant stride of at least 18 words (`FPS_W/2`, no overlap); skip the draw otherwise. The meter resumes when the normal row-by-row table is back.
+**Verification:** 1500-frame RGB565 captures vs the default ROM differ only inside the meter box (`x=140-175`, `y=2-8`) with zero full-height differences; 1700-frame race trace still reads `200` (20.0 FPS).
+
+### FPS Counter — 32-bit Rounding Shift Bug (FIXED, 2026-12-27)
+**Status:** Fixed and verified in the opt-in `make fps-rom` build (`build/vr_fps.32x`, MD5 `4ef6b98b82a32c17dcb8c12ab44c454e`).
+**Symptom:** The on-screen meter displayed `12030` during a race instead of `200` (20.0 FPS), although early menu values looked plausible.
+**Root cause:** `fps_swap_hook` computed `(window_length / 2)` for rounding with `move.w d0,d3; lsr.w #1,d3`. The word move left the upper 16 bits of D3 stale, so the subsequent `add.l d3,d2` corrupted the 32-bit numerator and made `divu.w d0,d2` overflow; the quotient was not written and the raw numerator leaked into `FPS_RATE`.
+**Fix:** Use full-width shifts: `move.l d0,d3; lsr.l #1,d3` after `andi.l #$0000FFFF,d0`.
+**Verification:** 1700-frame `VRD_RAM_TRACE=FFE00A:2` shows rate `200` throughout racing (frames 1200-1700); debugger reads at frames 1490/1500 show `FPS_RATE=$00C8` (200), `FPS_WORST=$0003`, `FPS_HOLD=$0003`.
+
 ### FPS Counter — BSR.W Displacement Bug (FIXED, diagnostic mode)
-**Status:** Build-fixed. Pending emulator verification.
+**Status:** Historical diagnostic bug; fixed as noted below.
 **Root cause:** vasm `bsr.w fps_render` landed at `fps_render+2` (Line-F exception). fps_render never executed. Display showed 00 because nothing was ever drawn — not a RAM sweep or sampling bug.
 **Fix:** `jsr fps_render+$880000` in wrapper (both call sites); `bsr.s .render_fb` inside fps_render (both call sites).
 **Current mode:** Diagnostic — epilogue shows V-INT interval between work frames. Expected ~3 in race mode (one work frame per 3 V-INTs at 60 Hz = ~20 FPS).

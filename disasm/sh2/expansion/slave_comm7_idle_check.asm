@@ -4,6 +4,10 @@
  * Location: Expansion ROM at $300700 (SH2 address: 0x02300700)
  * Size: ~56 bytes (18 words code + 8 words literals)
  *
+ * STATUS: DORMANT / RETAINED, UNREFERENCED (B-003 retired).
+ * Stock Slave delay loop was restored at $020608-$020613 and the old
+ * $020608 trampoline JMP was removed. Retained for reference only.
+ *
  * PURPOSE
  * -------
  * Replaces the Slave SH2's 64-NOP delay loop. Instead of burning idle

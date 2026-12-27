@@ -209,168 +209,154 @@ sh2_load_data:
         rts                                     ; $00E314: $4E75
 
 ; ============================================================================
-; sh2_send_cmd_wait ($00E316) - Single-Shot Decompression Command (cmd $25)
+; sh2_send_cmd_wait ($00E316) - Wait for Ready, Send Command
 ; ============================================================================
-; Purpose: Sends decompression command to SH2 via single-shot protocol (B-005).
+; STOCK BLOCKING PROTOCOL (restored; replaces retired B-005 single-shot):
+;   1. Wait COMM0_HI==0 (previous command complete)
+;   2. Convert A0 to SH2 space, write A0 to COMM4/5
+;   3. COMM6=$0101 ready, dispatch cmd $25, trigger COMM0_HI=$01
+;   4. Wait COMM6 clear, write A1 to COMM4/5, COMM6=$0101, return
+;
 ; Called by: Scene init functions (8 call sites, NOT per-frame)
 ; Parameters:
-;   A0 = 68K cartridge-ROM source pointer (converted to SH2 ROM address)
-;   A1 = SH2 destination pointer (full SH2 address, e.g. $0601xxxx)
-; Clobbers: A0 (adds $02000000 SH2 cartridge-ROM offset — original not preserved)
-; Preserves: D0-D7, A1-A6
-;
-; Protocol (B-005 single-shot — replaces 3-phase COMM6 handshake):
-;   1. Wait for COMM0_HI==0 (previous command done)
-;   2. Write COMM3:4 = A0 + $02000000 (cached SH2 cartridge-ROM source)
-;   3. Write COMM5:6 = A1 (dest ptr, full SH2 address)
-;   4. Write COMM0_LO = $25 (dispatch index), COMM0_HI = $01 (trigger)
-;   5. Wait for COMM0_LO==0 — SH2 clears this after reading all params
-;
-; COMM2_HI SAFETY: writing A0 to COMM3 ($A15126) does NOT touch COMM2 ($A15124).
-;   The longword write covers $A15126-$A15129 (COMM3_HI:COMM3_LO:COMM4_HI:COMM4_LO).
-;   COMM1, COMM7 UNTOUCHED.
-;
-; Size: 52 bytes code + 16 bytes NOP padding = 68 bytes ($00E316-$00E359)
-; Dispatch: COMM0_LO=$25 → SHLL2 → offset $94 → $06000814 → $02300500
+;   A0 = 68K data pointer (converted to SH2 address space)
+;   A1 = Secondary data pointer
+; Clobbers: A0 (adds $02000000)
+; BLOCKING: Contains busy-wait loops at $00E316-$00E31C and $00E342-$00E348
+; Size: 68 bytes ($00E316-$00E359)
 ; ============================================================================
 sh2_send_cmd_wait:
-; --- WAIT: Previous command complete ---
+; --- BLOCKING WAIT LOOP ---
+; Spins until COMM0 high byte == 0, preventing any other 68K work
 .wait_ready:
-        tst.b   COMM0_HI                        ; $00E316: $4A39 $00A1 $5120 - Poll: SH2 busy?
-        bne.s   .wait_ready                     ; $00E31C: $66F8             - Loop until idle
+        tst.b   COMM0_HI                        ; $00E316: $4A39 $00A1 $5120 - Test command flag
+        bne.s   .wait_ready                     ; $00E31C: $66F8             - Loop until ready
 
-; --- WRITE PARAMS ---
-; Convert source to SH2 address and write both pointers at once
+; Convert 68K address to SH2 address space
         adda.l  #SH2_ADDR_OFFSET,a0             ; $00E31E: $D1FC $0200 $0000 - A0 += $02000000
-        move.l  a0,COMM3                        ; $00E324: $23C8 $00A1 $5126 - COMM3:4 = source ptr
-        move.l  a1,COMM5                        ; $00E32A: $23C9 $00A1 $512A - COMM5:6 = dest ptr
-
-; --- TRIGGER: Dispatch index then trigger ---
-        move.b  #CMD_WAIT_SEND,COMM0_LO         ; $00E330: $13FC $0025 $00A1 $5121 - LO=$25 (index)
-        move.b  #$01,COMM0_HI                   ; $00E338: $13FC $0001 $00A1 $5120 - HI=$01 (trigger, LAST)
-
-; --- WAIT: Params consumed by SH2 ---
-.wait_consumed:
-        tst.b   COMM0_LO                        ; $00E340: $4A39 $00A1 $5121 - SH2 clears after read
-        bne.s   .wait_consumed                  ; $00E346: $66F8             - Loop until cleared
-        rts                                     ; $00E348: $4E75             - Return
-
-; --- NOP padding to preserve 68-byte slot ($E34A-$E359) ---
-        nop                                     ; $00E34A
-        nop                                     ; $00E34C
-        nop                                     ; $00E34E
-        nop                                     ; $00E350
-        nop                                     ; $00E352
-        nop                                     ; $00E354
-        nop                                     ; $00E356
-        nop                                     ; $00E358
+        move.l  a0,COMM4                        ; $00E324: $23C8 $00A1 $5128 - Write data pointer (COMM4+COMM5)
+        move.w  #HANDSHAKE_READY,COMM6          ; $00E32A: $33FC $0101 $00A1 $512C - Signal ready
+        move.b  #CMD_WAIT_SEND,COMM0_LO         ; $00E332: $13FC $0025 $00A1 $5121 - Command $25
+        move.b  #$01,COMM0_HI                   ; $00E33A: $13FC $0001 $00A1 $5120 - Trigger command
+        ; Falls through to sh2_wait_response
 
 ; ============================================================================
-; sh2_send_cmd ($00E35A) - Direct Command Send (cmd $22) — B-004 v6-corrected
+; sh2_wait_response ($00E342) - Wait for SH2 Response
 ; ============================================================================
-; Purpose: Single-shot 2D block copy via SH2 expansion handler.
-; Called by: text_render, various graphics functions (14+ call sites)
+; Purpose: Blocks until SH2 clears handshake, then sets up next transfer
+; Called by: sh2_send_cmd_wait (fall-through)
 ; Parameters:
-;   A0 = Source pointer (SH2 SDRAM address, $06xxxxxx)
-;   A1 = Destination pointer (SH2 framebuffer, $04xxxxxx or $24xxxxxx)
-;   D0 = Width in bytes per row (halved to words/row before sending)
-;   D1 = Height in rows
-; Clobbers: Nothing
-; Preserves: D0-D7, A0-A6 (all registers preserved; D0 saved/restored via stack)
+;   A1 = Secondary data pointer
+; Returns: Nothing
 ;
-; Protocol (B-004 v6-corrected — COMM2_HI never written + params-consumed handshake):
-;   1. Wait for COMM0_HI==0 (previous command done)
-;   2. Write COMM3:4 = A0 longword ($06xxxxxx; COMM3_HI gets $06 briefly)
-;   3. Write COMM3_HI = D1 — OVERWRITES the $06 from step 2 with height
-;   4. Write COMM5:6 = A1 longword (dst ptr)
-;   5. Write COMM2_LO = D0/2 — COMM2_HI ($A15124) stays $00 ALWAYS
-;   6. Write COMM0_LO = $22 (dispatch index), COMM0_HI = $01 (trigger)
-;   7. Wait for COMM0_LO==0 — SH2 clears this after reading all params
+; BLOCKING: Contains busy-wait loop at $00E342-$00E348
+; ============================================================================
+sh2_wait_response:
+; --- BLOCKING WAIT LOOP ---
+; Spins until COMM6 high byte == 0, preventing any other 68K work
+.wait_ack:
+        tst.b   COMM6                           ; $00E342: $4A39 $00A1 $512C - Test handshake
+        bne.s   .wait_ack                       ; $00E348: $66F8             - Loop until cleared
+
+; Set up secondary pointer for next phase
+        move.l  a1,COMM4                        ; $00E34A: $23C9 $00A1 $5128 - Write secondary ptr (COMM4+COMM5)
+        move.w  #HANDSHAKE_READY,COMM6          ; $00E350: $33FC $0101 $00A1 $512C - Signal ready
+        rts                                     ; $00E358: $4E75             - Return
+
+; ============================================================================
+; sh2_send_cmd ($00E35A) - Direct Command Send
+; ============================================================================
+; STOCK BLOCKING PROTOCOL (restored; replaces retired B-004 single-shot):
+;   Three COMM6 handshake phases:
+;     Phase 1: wait COMM0_HI==0, send A1 to COMM4/5 + COMM6=$0101,
+;              dispatch cmd $22, trigger COMM0_HI=$01, wait COMM6 clear
+;     Phase 2: send D0/D1 to COMM4/5, COMM6=$0101, wait COMM6 clear
+;     Phase 3: send A0 to COMM4/5, COMM6=$0101, return
 ;
-; COMM2_HI SAFETY: $A15124 (COMM2_HI) is NEVER WRITTEN — stays $00 permanently.
-;   Slave polls COMM2_HI every ~25 SH2 cycles. Writing A0 to COMM3 ($A15126)
-;   is safe — Slave does not poll COMM3_HI. The $06 written to COMM3_HI by the
-;   A0 longword write is immediately overwritten by D1 (the height byte).
-;   COMM1, COMM7 UNTOUCHED.
-;
-; PARAMS-CONSUMED HANDSHAKE: After trigger, wait for SH2 to clear COMM0_LO=$00.
-;   The SH2 handler clears COMM0_LO immediately after reading all params from
-;   COMM2-6, before starting the pixel copy. This guarantees COMM2-6 are stable
-;   during the read — the 68K will not overwrite them on a re-entry.
-;
-; Master dispatch: polls COMM0_HI until non-zero, then reads COMM0_LO as index.
-;   COMM0_LO=$22 → SHLL2 → offset $88 into table at $06000780 → $06000808 = $023010F0.
-;
-; Size: 64 bytes code + 26 bytes NOP padding = 90 bytes ($00E35A-$00E3B3)
+; Called by: text_render, various graphics functions
+; Parameters:
+;   A0 = Data pointer
+;   A1 = Secondary pointer
+;   D0 = Parameter 1 (width/count)
+;   D1 = Parameter 2 (height/type)
+; Preserves: D0-D7, A0-A6
+; BLOCKING: Contains THREE busy-wait loops
+; Size: 90 bytes ($00E35A-$00E3B3)
 ; ============================================================================
 sh2_send_cmd:
-; --- WAIT: Previous command complete (SH2 clears COMM0_HI after copy + COMM cleanup) ---
+; --- BLOCKING WAIT 1 ---
 .wait_ready:
-        tst.b   COMM0_HI                        ; $00E35A: $4A39 $00A1 $5120 - Poll: SH2 done?
-        bne.s   .wait_ready                     ; $00E360: $66F8             - Loop until $00
+        tst.b   COMM0_HI                        ; $00E35A: $4A39 $00A1 $5120 - Test command flag
+        bne.s   .wait_ready                     ; $00E360: $66F8             - Loop until ready
 
-; --- WRITE PARAMS ---
-        move.l  a0,COMM3                        ; $00E362: $23C8 $00A1 $5126 - COMM3:4 = A0 src ptr
-        move.b  d1,COMM3_HI                     ; $00E368: $13C1 $00A1 $5126 - COMM3_HI = D1 (height)
-        move.l  a1,COMM5                        ; $00E36E: $23C9 $00A1 $512A - COMM5:6 = A1 dst ptr
-        move.w  d0,-(sp)                        ; $00E374: $3F00             - Save D0
-        lsr.w   #1,d0                           ; $00E376: $E248             - D0 >>= 1 (words/row)
-        move.b  d0,COMM2_LO                     ; $00E378: $13C0 $00A1 $5125 - COMM2_LO = D0/2
-        move.w  (sp)+,d0                        ; $00E37E: $301F             - Restore D0
+; Send secondary pointer
+        move.l  a1,COMM4                        ; $00E362: $23C9 $00A1 $5128 - Write A1 (COMM4+COMM5)
+        move.w  #HANDSHAKE_READY,COMM6          ; $00E368: $33FC $0101 $00A1 $512C - Signal ready
+        move.b  #CMD_DIRECT,COMM0_LO            ; $00E370: $13FC $0022 $00A1 $5121 - Command $22
+        move.b  #$01,COMM0_HI                   ; $00E378: $13FC $0001 $00A1 $5120 - Trigger command
 
-; --- TRIGGER: Dispatch index then trigger ---
-        move.b  #$22,COMM0_LO                   ; $00E380: $13FC $0022 $00A1 $5121 - LO=$22 (index)
-        move.b  #$01,COMM0_HI                   ; $00E388: $13FC $0001 $00A1 $5120 - HI=$01 (trigger)
+; --- BLOCKING WAIT 2 ---
+.wait_phase1:
+        tst.b   COMM6                           ; $00E380: $4A39 $00A1 $512C - Test handshake
+        bne.s   .wait_phase1                    ; $00E386: $66F8             - Loop until cleared
 
-; --- WAIT: SH2 params-consumed handshake (COMM0_LO cleared by SH2 after reading params) ---
-.wait_consumed:
-        tst.b   COMM0_LO                        ; $00E390: $4A39 $00A1 $5121 - Poll: params read?
-        bne.s   .wait_consumed                  ; $00E396: $66F8             - Loop until $00
-        rts                                     ; $00E398: $4E75             - Return
+; Send parameters D0/D1
+        move.w  d0,COMM4                        ; $00E388: $33C0 $00A1 $5128 - Write D0
+        move.w  d1,COMM5                        ; $00E38E: $33C1 $00A1 $512A - Write D1
+        move.w  #HANDSHAKE_READY,COMM6          ; $00E394: $33FC $0101 $00A1 $512C - Signal ready
 
-; --- NOP PADDING: 26 bytes to keep sh2_cmd_27 at $00E3B4 ---
-        dc.w    $4E71,$4E71,$4E71,$4E71         ; $00E39A: NOP×4
-        dc.w    $4E71,$4E71,$4E71,$4E71         ; $00E3A2: NOP×4
-        dc.w    $4E71,$4E71,$4E71,$4E71         ; $00E3AA: NOP×4
-        dc.w    $4E71                           ; $00E3B2: NOP×1
+; --- BLOCKING WAIT 3 ---
+.wait_phase2:
+        tst.b   COMM6                           ; $00E39C: $4A39 $00A1 $512C - Test handshake
+        bne.s   .wait_phase2                    ; $00E3A2: $66F8             - Loop until cleared
+
+; Send data pointer
+        move.l  a0,COMM4                        ; $00E3A4: $23C8 $00A1 $5128 - Write A0 (COMM4+COMM5)
+        move.w  #HANDSHAKE_READY,COMM6          ; $00E3AA: $33FC $0101 $00A1 $512C - Signal ready
+        rts                                     ; $00E3B2: $4E75             - Return
 
 ; ============================================================================
-; sh2_cmd_27 ($00E3B4) - Command $27 via COMM Registers (21 calls/frame)
+; sh2_cmd_27 ($00E3B4) - Command $27 (Most frequent: 21 calls/frame)
 ; ============================================================================
-; Purpose: Passes cmd $27 parameters to Slave SH2 via COMM registers.
-;   Slave reads params from COMM2-6, processes pixels, clears COMM7.
-;   Bypasses Master SH2 entirely — no COMM0 dispatch overhead.
+; STOCK BLOCKING PROTOCOL (restored; replaces retired B-003/B-004/B-005
+; async COMM7 doorbell / inline drain):
+;   Phase 1: Send A0 pointer, command $27, trigger COMM0_HI, wait COMM6 clear
+;   Phase 2: Send D0/D1, COMM6=$0101, wait COMM6 clear
+;   Phase 3: Send D2, COMM6=$0101, return (no final wait)
 ; Called by: Menu highlights, HUD, sprite rendering (38 call sites)
 ; Parameters:
-;   A0 = Data pointer (SH2-space address, e.g. $04xxxxxx framebuffer)
-;   D0 = Width (bytes per row)
-;   D1 = Height (number of rows)
-;   D2 = Add value (constant added to each byte in region)
-; Clobbers: Nothing (no registers modified)
-;
-; Protocol: Wait COMM7==0 (Slave read previous params) → write COMM2-6 →
-;   write COMM7=$0027 (doorbell) → return immediately (fire-and-forget).
-;   Safe because Slave copies COMM2-6 to local regs before clearing COMM7.
-;
-; Slave drain at runtime SDRAM $06000608 (ROM image $020608): reads COMM2-6, clears COMM7,
-;   applies cache-through ($04xx→$24xx), processes pixel region.
-; Size: 42 bytes code + 40 bytes NOP padding = 82 bytes ($E3B4-$E405)
+;   A0 = Data pointer (68K address, written directly)
+;   D0 = Parameter 1 (width)
+;   D1 = Parameter 2 (height)
+;   D2 = Parameter 3 (add value)
+; Preserves: D0-D7, A0-A6
+; BLOCKING: Contains TWO busy-wait loops
+; Size: 82 bytes ($00E3B4-$00E405)
 ; ============================================================================
 sh2_cmd_27:
-; Wait for Slave to have read previous params (COMM7==0 means params copied)
-.wait_prev:
-        tst.w   COMM7                          ; $00E3B4: Slave read previous params?
-        bne.s   .wait_prev                     ; $00E3BA: No: spin until COMM7==0
-; Write parameters to COMM registers
-        move.l  a0,COMM4                       ; $00E3BC: data_ptr → COMM4+5
-        move.w  d0,COMM2                       ; $00E3C2: width → COMM2
-        move.w  d1,COMM3                       ; $00E3C8: height → COMM3
-        move.w  d2,COMM6                       ; $00E3CE: add_value → COMM6
-; Ring doorbell and return — Slave will process asynchronously
-        move.w  #$0027,COMM7                   ; $00E3D4: doorbell
-        rts                                    ; $00E3DC: fire-and-forget
-; Padding to maintain 82-byte function size ($E3B4-$E405)
-        dcb.w   20,$4E71                       ; 40 bytes NOP fill
+; Phase 1: Send data pointer and command
+        move.l  a0,COMM4                        ; $00E3B4: $23C8 $00A1 $5128 - Write pointer
+        move.w  #HANDSHAKE_READY,COMM6          ; $00E3BA: $33FC $0101 $00A1 $512C - Signal ready
+        move.b  #CMD_27,COMM0_LO                ; $00E3C2: $13FC $0027 $00A1 $5121 - Command $27
+        move.b  #$01,COMM0_HI                   ; $00E3CA: $13FC $0001 $00A1 $5120 - Trigger
+; --- BLOCKING WAIT 1 ---
+.cmd27_wait_phase1:
+        tst.b   COMM6                           ; $00E3D2: $4A39 $00A1 $512C - Check handshake
+        bne.s   .cmd27_wait_phase1              ; $00E3D8: $66F8             - Loop until clear
+
+; Phase 2: Send parameters D0 and D1
+        move.w  d0,COMM4                        ; $00E3DA: $33C0 $00A1 $5128 - Write D0
+        move.w  d1,COMM5                        ; $00E3E0: $33C1 $00A1 $512A - Write D1
+        move.w  #HANDSHAKE_READY,COMM6          ; $00E3E6: $33FC $0101 $00A1 $512C - Signal ready
+; --- BLOCKING WAIT 2 ---
+.cmd27_wait_phase2:
+        tst.b   COMM6                           ; $00E3EE: $4A39 $00A1 $512C - Check handshake
+        bne.s   .cmd27_wait_phase2              ; $00E3F4: $66F8             - Loop until clear
+
+; Phase 3: Send parameter D2 (no wait - SH2 processes after return)
+        move.w  d2,COMM4                        ; $00E3F6: $33C2 $00A1 $5128 - Write D2
+        move.w  #HANDSHAKE_READY,COMM6          ; $00E3FC: $33FC $0101 $00A1 $512C - Signal ready
+        rts                                     ; $00E404: $4E75             - Return
 
 ; ============================================================================
 ; sh2_cmd_2F ($00E406) - Extended Command with 4 Parameters

@@ -57,7 +57,11 @@ vdp_dma_palette_xfer_036:
         beq.s   .wait_ack                       ; $001CE2  no → wait
         jsr     v_int_cram_xfer_gate(pc); $4EBA $0B92
 ; --- toggle frame buffer ---
+        ifd     VR60_FPS
+        jsr     fps_swap_hook+$00880000         ; counts and draws, then BCHG
+        else
         bchg    #0,($FFFFC80C).w                ; $001CE8  flip frame_toggle
+        endif
         bne.s   .set_buf_1                      ; $001CEE  was 1 → set buf 1
         bset    #0,$00A1518B                    ; $001CF0  adapter: select buffer 0
         bra.s   .restore_int                    ; $001CF8

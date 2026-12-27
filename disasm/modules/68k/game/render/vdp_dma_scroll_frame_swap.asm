@@ -64,7 +64,11 @@ vdp_dma_scroll_frame_swap:
         dc.w    $4EBA,$28F0                      ; jsr palette_copy_a(pc) → $0048D6
         dc.w    $4EBA,$28F0                      ; jsr palette_copy_b(pc) → $0048DA
 ; --- toggle frame buffer ---
+        ifd     VR60_FPS
+        jsr     fps_swap_hook+$00880000         ; counts and draws, then BCHG
+        else
         bchg    #0,($FFFFC80C).w                ; flip frame_toggle
+        endif
         bne.s   .frame_1
         bset    #0,$00A1518B                    ; select frame 0
         bra.s   .enable_mars

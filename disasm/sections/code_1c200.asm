@@ -117,4 +117,9 @@
         assert  *<=$01E200,"M2 hook must fit before file $01E200"
         endif
 
+; --- On-screen picture-rate meter (opt-in: make fps-rom) ---
+        ifd     VR60_FPS
+        include "modules/68k/optimization/fps_meter.asm"
+        endif
+
         dcb.b   ($01E200-*),$FF

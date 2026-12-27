@@ -56,7 +56,11 @@ vdp_dma_frame_swap_037:
         btst    #7,$00A1518A                    ; $001D90  CMD INT acknowledged?
         beq.s   .wait_ack                       ; $001D98  no → wait
 ; --- toggle frame buffer ---
+        ifd     VR60_FPS
+        jsr     fps_swap_hook+$00880000         ; counts and draws, then BCHG
+        else
         bchg    #0,($FFFFC80C).w                ; $001D9A  flip frame_toggle
+        endif
         bne.s   .set_buf_1                      ; $001DA0  was 1 → set buf 1
         bset    #0,$00A1518B                    ; $001DA2  adapter: select buffer 0
         bra.s   .restore_int                    ; $001DAA

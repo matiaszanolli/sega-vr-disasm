@@ -40,7 +40,11 @@ exception_vector_trampolines:
         jmp     $00880832.l      ; $00029C
         jmp     $0088170A.l      ; $0002A2 - Level 6 V-INT handler
         jmp     $00880832.l      ; $0002A8
+        ifd     VR60_FPS
+        jmp     (fps_vblank+$00880000).l        ; $0002AE - count the V-blank first
+        else
         jmp     $00881684.l      ; $0002AE - Level 4 H-INT handler
+        endif
         jmp     $00880832.l      ; $0002B4
         jmp     $00880832.l      ; $0002BA
         jmp     $00880832.l      ; $0002C0

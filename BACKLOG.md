@@ -184,13 +184,11 @@ a current 1P “40 FPS achieved” claim.
 
 ## P2 — Infrastructure & Diagnostics
 
-### B-007: Fix FPS counter production sampling bug
-**Status:** OPEN
-**Why:** FPS counter flip detection works (Test 1: counter increments correctly), but production once-per-second sampling always shows 00.
-**Diagnosis so far:** `fps_vint_tick` increments (confirmed via diagnostic showing 99). Epilogue is reached. ROM encoding verified byte-perfect. The delta computation (`fps_flip_counter - fps_flip_last` → `fps_value`) produces 0.
-**Likely cause:** Register corruption between flip detection and sampling code, or addressing mode issue in delta path.
-**Key files:** `disasm/modules/68k/optimization/fps_vint_wrapper.asm`, `disasm/modules/68k/optimization/fps_render.asm`
-**Depends on:** Nothing
+### B-007: In-game FPS meter
+**Status:** DONE (2026-12-26). `make fps-rom` builds `build/vr_fps.32x`, which shows new pictures
+per second and the longest hold in V-blanks (`20.0 03` for a stock race). Source:
+`disasm/modules/68k/optimization/fps_meter.asm`. It counts at every frame swap site. Checked in
+PicoDrive only; PAL and real hardware are untested.
 
 ### B-008: Profile RV bit usage during gameplay
 **Status:** DONE (2026-02-16) — RV is NEVER set. Expansion ROM is safe.

@@ -45,7 +45,11 @@ vdp_reg_write_32x_adapter_control:
 .wait_adapter:
         btst    #7,$00A1518A                    ; $001E14  adapter ready?
         beq.s   .wait_adapter                   ; $001E1C  no → wait
+        ifd     VR60_FPS
+        jsr     fps_swap_hook+$00880000         ; counts and draws, then BCHG
+        else
         bchg    #0,($FFFFC80C).w                ; $001E1E  toggle frame bit
+        endif
         bne.s   .clear_ren                      ; $001E24  was set → clear REN
         bset    #0,$00A1518B                    ; $001E26  set REN bit
         bra.s   .reenable                       ; $001E2E  → re-enable

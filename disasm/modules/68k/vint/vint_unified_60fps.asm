@@ -68,7 +68,11 @@ vint_unified_60fps:
         beq.s   .wait_ack
 
 ; --- Toggle frame buffer ---
+        ifd     VR60_FPS
+        jsr     fps_swap_hook+$00880000         ; counts and draws, then BCHG
+        else
         bchg    #0,($FFFFC80C).w
+        endif
         bne.s   .set_buf_1
         bset    #0,$00A1518B                    ; FS=1 (display buffer 0)
         bra.s   .done

@@ -18,6 +18,7 @@ OUTPUT_ROM = $(BUILD_DIR)/vr_rebuild.32x
 HOOK_ROM = $(BUILD_DIR)/vr60_hook_live.32x
 M2_ROM = $(BUILD_DIR)/vr60_m2_rerender.32x
 LEGACY_DEFAULT_ROM = $(BUILD_DIR)/vr60_legacy_default.32x
+FPS_ROM = $(BUILD_DIR)/vr_fps.32x
 CONTROL_ROM = $(BUILD_DIR)/vr60_control_bypass.32x
 CONTROL_REFERENCE_ROM = $(BUILD_DIR)/vr60_live_reference.32x
 CONTROL_ROM_MANIFEST = $(TOOLS_DIR)/libretro-profiling/control_rom_pair.json
@@ -179,6 +180,13 @@ control-rom: $(CONTROL_ROM_MANIFEST)
 
 # Opt-in live-hook build (decision D-1: the ordinary default runs the stock
 # two-JSR pair; only this target installs the VR60 1P staging hook).
+# Default ROM plus the on-screen picture-rate meter.
+.PHONY: fps-rom
+fps-rom: sh2-assembly | dirs
+	@echo "==> Assembling ROM with on-screen FPS meter..."
+	$(ASM) $(ASMFLAGS) -D VR60_FPS=1 -o $(FPS_ROM) $(M68K_SRC)
+	@echo "==> FPS ROM ready: $(FPS_ROM)"
+
 hook-rom: $(HOOK_ROM)
 	@echo "==> VR60 live-hook (opt-in) ROM ready: $(HOOK_ROM)"
 

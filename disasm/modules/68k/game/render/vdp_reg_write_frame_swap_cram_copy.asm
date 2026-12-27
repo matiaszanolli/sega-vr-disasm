@@ -35,7 +35,11 @@ vdp_reg_write_frame_swap_cram_copy:
         move.w  ($FFFFC880).w,(a6)              ; $001E58: write register data A
         move.w  ($FFFFC882).w,(a6)              ; $001E5C: write register data B
         move.w  #$0000,($FFFFC87E).w            ; $001E60: $31FC $0000 $C87E — reset game state
+        ifd     VR60_FPS
+        jsr     fps_swap_hook+$00880000         ; counts and draws, then BCHG
+        else
         bchg    #0,($FFFFC80C).w                ; $001E66: $0178 $0000 $C80C — toggle frame flag
+        endif
         bne.s   .frame_1                        ; $001E6C: was 1 → now 0
         bset    #0,$00A1518B                    ; $001E6E: select frame buffer 1
         bra.s   .copy_cram                      ; $001E76

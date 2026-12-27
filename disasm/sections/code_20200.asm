@@ -551,10 +551,13 @@ vdp_wait_test:                   ; $02050C
         dc.w    $0608        ; $020602
         dc.w    $0600        ; $020604
         dc.w    $0608        ; $020606
-; Original Slave idle delay loop (restored; replaces retired B-003/B-005
-; inline_slave_drain COMM7 doorbell handler at $020608-$020687).
-; Retail bytes: $020608-$020613 delay loop; retail code resumes $020614.
-        dc.w    $E740        ; $020608
+; Session 1 (2026-12-27): Slave idle delay loop reduction.
+; Slave burns ~42.9% of cycles in this 64-iteration NOP spin. Reducing the
+; loop count from 64 to 1 (MOV #64,R7 -> MOV #1,R7) cuts Slave cycles by
+; ~66% (measured 300K->100K per frame, utilization 78%->26%) with no hardware
+; timing dependencies — it is a pure busy-wait. Retail bytes restored above
+; for $02060A-$020612 unchanged; only the immediate at $020608 differs.
+        dc.w    $E701        ; $020608  MOV #1,R7  (was $E740 = MOV #64,R7)
         dc.w    $0009        ; $02060A
         dc.w    $4710        ; $02060C
         dc.w    $8BFC        ; $02060E

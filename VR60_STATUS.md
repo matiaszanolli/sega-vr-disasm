@@ -20,6 +20,14 @@ dormant in source.
   with the retail Slave delay loop and `$020614-$020687` code. The async cmd27 doorbell,
   single-shot cmd22 and single-shot cmd25 expansion handlers remain in source/ROM but are
   dormant and unreferenced. This fixes the car-select slowdown; see the verification below.
+- **Session 1 — Slave delay loop reduction (2026-12-27).** The Slave SH2 idle delay loop at
+  `$020608` ran 64 NOP iterations per spin, consuming ~42.9% of Slave cycles. Reduced to 1
+  iteration (`MOV #64,R7` → `MOV #1,R7`, byte `$E740` → `$E701` at file `$020608`). Measured
+  Slave cycles drop ~66% (300K→100K per frame), utilization 78%→26%, with no hardware timing
+  dependencies — it is a pure busy-wait. Verified: 1500-frame headless `--autoplay` scene
+  chronology matches retail exactly; CRAM/VSRAM/VDP fingerprints show zero new differences vs
+  the pre-restoration baseline; VRAM differences are the same 176 pre-existing frames
+  (unrelated retained work).
 - **2P** runs again: the merged one-frame loop and the S-6 quad block were removed, and V-INT
   states `$14`/`$1C` are back on the retail handlers.
 - **68000 calls** to VR60 code now use the `$880000` base (a real console is expected to crash

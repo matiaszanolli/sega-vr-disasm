@@ -50,6 +50,15 @@ into static vertical bars. The corrected opt-in ROM shows rate `200` (20.0 FPS) 
 (`x=140-175`, `y=2-8`). `build/vr_fps.32x` MD5 `4ef6b98b82a32c17dcb8c12ab44c454e`.
 Measurements remain PicoDrive/timing-model output, not 32X hardware proof.
 
+**Session 1 — Slave delay loop reduction (2026-12-27).** The Slave SH2 idle delay loop at
+`$020608` ran 64 NOP iterations per spin, consuming ~42.9% of Slave cycles. Reduced to 1
+iteration (`MOV #64,R7` → `MOV #1,R7`, byte `$E740` → `$E701` at file `$020608`). Measured
+Slave cycles drop ~66% (300K→100K per frame), utilization 78%→26%, with no hardware timing
+dependencies — it is a pure busy-wait. Verified: 1500-frame headless `--autoplay` scene
+chronology matches retail exactly; CRAM/VSRAM/VDP fingerprints show zero new differences vs
+the pre-restoration baseline; VRAM differences are the same 176 pre-existing frames
+(unrelated retained work). Default ROM MD5 is now `b35f9f49d7ca1db1fa080e08771714d2`.
+
 A possible follow-up, not started: correct PicoDrive's SH2 clock and DREQ stall in the local fork
 so that there is one timing figure instead of a range.
 

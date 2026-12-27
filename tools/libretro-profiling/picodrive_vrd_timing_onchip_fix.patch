@@ -1,0 +1,17 @@
+diff --git a/pico/32x/vrd_timing.c b/pico/32x/vrd_timing.c
+index f201c63..1161680 100644
+--- a/pico/32x/vrd_timing.c
++++ b/pico/32x/vrd_timing.c
+@@ -88,6 +88,12 @@ static int region_of(unsigned int a)
+ {
+   unsigned int p = a & 0x1fffffff;      /* strip the cache/cache-through bits */
+ 
++  /* Only areas 000 (cached) and 001 (cache-through) reach the bus.  The rest,
++   * including the on-chip RAM at 0xC0000000, costs no wait states (sh7604 8.3,
++   * 8.4.8); stripping the top bits would charge it as boot ROM. */
++  if ((a >> 29) > 1)
++    return RGN_NONE;
++
+   switch (p >> 24) {
+   case 0x00:
+     if (p < 0x00004000) return RGN_BOOTROM;

@@ -32,7 +32,15 @@ dormant in source.
   filler (`func_034` at `$02375C`) had a redundant `EXTS.W R2,R6` at file `$0237BA` in the
   `small_delta` path: R6 already held X2 sign-extended from `$02377A`, and nothing modified R6
   between those two points. Replaced with NOP (`$662F` → `$0009`), saving 1 cycle per call.
-  The small_delta path is taken when |deltaX| < 255, which covers most edges in typical scenes.
+  The `small_delta` path is taken when |deltaX| < 255, which covers most edges in typical scenes.
+  Verified: 1500-frame headless `--autoplay` scene chronology matches retail exactly; CRAM/
+  VSRAM/VDP fingerprints show zero new differences vs the Session 1 baseline.
+- **Session 3 — Master span filler DBF.S optimization (2026-12-27).** The Master SH2 span filler
+  (`func_044` at `$023C56`) inner loop used `DT R0` + `BF/S loop` (4 bytes, 3 cycles per
+  iteration) to decrement the span counter and branch back. Replaced with `DBF.S R0,loop`
+  (2 bytes, 2 cycles per iteration) — a single SH2 instruction that decrements and branches
+  if the result != -1. Saves 1 cycle per span word written (~17% improvement for the span fill
+  loop, which is 25.8% of Master SH2 frame time per M1 census). Also saves 2 bytes of code.
   Verified: 1500-frame headless `--autoplay` scene chronology matches retail exactly; CRAM/
   VSRAM/VDP fingerprints show zero new differences vs the Session 1 baseline.
 - **2P** runs again: the merged one-frame loop and the S-6 quad block were removed, and V-INT

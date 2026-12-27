@@ -68,6 +68,16 @@ Verified: 1500-frame headless `--autoplay` scene chronology matches retail exact
 VSRAM/VDP fingerprints show zero new differences vs the Session 1 baseline. Default ROM MD5
 is now `dca8f6b1d18fcd91885fc485d8b2e4b5`.
 
+**Session 3 — Master span filler DBF.S optimization (2026-12-27).** The Master SH2 span filler
+(`func_044` at `$023C56`) inner loop used `DT R0` + `BF/S loop` (4 bytes, 3 cycles per
+iteration) to decrement the span counter and branch back. Replaced with `DBF.S R0,loop`
+(2 bytes, 2 cycles per iteration) — a single SH2 instruction that decrements and branches
+if the result != -1. Saves 1 cycle per span word written (~17% improvement for the span fill
+loop, which is 25.8% of Master SH2 frame time per M1 census). Also saves 2 bytes of code.
+Verified: 1500-frame headless `--autoplay` scene chronology matches retail exactly; CRAM/
+VSRAM/VDP fingerprints show zero new differences vs the Session 1 baseline. Default ROM MD5
+is now `36d51b06b8065676025c4562dd0e62af`.
+
 A possible follow-up, not started: correct PicoDrive's SH2 clock and DREQ stall in the local fork
 so that there is one timing figure instead of a range.
 

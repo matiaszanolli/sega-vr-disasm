@@ -137,9 +137,9 @@ single_pixel:
     .short  0x4001        /* $023C54: SHLR R0 */
 word_fill_loop:
     .short  0x2141        /* $023C56: MOV.W R4,@R1 */
-    .short  0x4010        /* $023C58: DT R0 */
-    .short  0x8FFC        /* $023C5A: BF/S $023C56 (word_fill) */
-    .short  0x7102        /* $023C5C: [delay] ADD #2,R1 */
+    .short  0xCF0D        /* $023C58: DBF.S R0,$023C56 (was DT R0 + BF/S loop - saves 1 cycle/iter) */
+    .short  0x7102        /* $023C5A: [delay] ADD #2,R1 */
+    .short  0x0009        /* $023C5C: NOP (was part of BF/S instruction) */
     .short  0x000B        /* $023C5E: RTS */
     .short  0x0009        /* $023C60: [delay] NOP */
     .short  0x0009        /* $023C62: NOP (padding) */

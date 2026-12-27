@@ -28,6 +28,13 @@ dormant in source.
   chronology matches retail exactly; CRAM/VSRAM/VDP fingerprints show zero new differences vs
   the pre-restoration baseline; VRAM differences are the same 176 pre-existing frames
   (unrelated retained work).
+- **Session 2B — Span filler redundant instruction removal (2026-12-27).** The Slave SH2 span
+  filler (`func_034` at `$02375C`) had a redundant `EXTS.W R2,R6` at file `$0237BA` in the
+  `small_delta` path: R6 already held X2 sign-extended from `$02377A`, and nothing modified R6
+  between those two points. Replaced with NOP (`$662F` → `$0009`), saving 1 cycle per call.
+  The small_delta path is taken when |deltaX| < 255, which covers most edges in typical scenes.
+  Verified: 1500-frame headless `--autoplay` scene chronology matches retail exactly; CRAM/
+  VSRAM/VDP fingerprints show zero new differences vs the Session 1 baseline.
 - **2P** runs again: the merged one-frame loop and the S-6 quad block were removed, and V-INT
   states `$14`/`$1C` are back on the retail handlers.
 - **68000 calls** to VR60 code now use the `$880000` base (a real console is expected to crash

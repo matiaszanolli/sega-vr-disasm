@@ -59,6 +59,15 @@ chronology matches retail exactly; CRAM/VSRAM/VDP fingerprints show zero new dif
 the pre-restoration baseline; VRAM differences are the same 176 pre-existing frames
 (unrelated retained work). Default ROM MD5 is now `b35f9f49d7ca1db1fa080e08771714d2`.
 
+**Session 2B — Span filler redundant instruction removal (2026-12-27).** The Slave SH2 span
+filler (`func_034` at `$02375C`) had a redundant `EXTS.W R2,R6` at file `$0237BA` in the
+`small_delta` path: R6 already held X2 sign-extended from `$02377A`, and nothing modified R6
+between those two points. Replaced with NOP (`$662F` → `$0009`), saving 1 cycle per call.
+The `small_delta` path is taken when |deltaX| < 255, which covers most edges in typical scenes.
+Verified: 1500-frame headless `--autoplay` scene chronology matches retail exactly; CRAM/
+VSRAM/VDP fingerprints show zero new differences vs the Session 1 baseline. Default ROM MD5
+is now `dca8f6b1d18fcd91885fc485d8b2e4b5`.
+
 A possible follow-up, not started: correct PicoDrive's SH2 clock and DREQ stall in the local fork
 so that there is one timing figure instead of a range.
 

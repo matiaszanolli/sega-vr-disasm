@@ -110,7 +110,7 @@ func_034:
     .short  0x247F                            /* $0237B6: MULS.W R7,R4 ((edgeB - X1) * deltaY) */
 
     .short  0x9D0C                            /* $0237B8: MOV.W @(12,PC),R13 → output ptr */
-    .short  0x662F                            /* $0237BA: EXTS.W R2,R6 (X2) */
+    .short  0x0009                            /* $0237BA: NOP (was EXTS.W R2,R6 — R6 already = X2 sign-ext from $02377A, redundant) */
     .short  0x3568                            /* $0237BC: SUB R6,R5 (deltaX) */
     .short  0x071A                            /* $0237BE: STS MACL,R7 (multiply result) */
     .short  0x1D50                            /* $0237C0: MOV.L R5,@(0,R13) (store deltaX) */

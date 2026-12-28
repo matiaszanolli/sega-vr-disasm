@@ -41,12 +41,12 @@ state_disp_004cb8:
         dc.l    $00884D7A                       ; $004CD2  [0C] → $004D7A (past fn)
         dc.l    $0088573C                       ; $004CD6  [10] → $00573C (past fn)
 ; --- state 0 handler ---
-        jsr     $0089C208                   ; s5_culling: culling DMA + set SH2 COMM
-        jsr     mars_dma_xfer_vdp_fill(pc); $4EBA $DBE6  ; render DMA to SH2
+        jsr     mars_dma_xfer_vdp_fill(pc); $4EBA $DBE6
         jsr     sound_update_disp(pc)   ; $4EBA $D3F6
         jsr     cascaded_frame_counter+10(pc); $4EBA $63BA
         jsr     speed_scale_simple(pc)  ; $4EBA $6344
         jsr     lap_value_store_1(pc)   ; $4EBA $6946
         jsr     sh2_handler_dispatch_scene_init+98(pc); $4EBA $0BD8
         addq.w  #4,($FFFFC87E).w               ; $004CF2  advance state
+        move.w  #$0010,$00FF0008               ; $004CF6  SH2 COMM = $10
         rts                                     ; $004CFE

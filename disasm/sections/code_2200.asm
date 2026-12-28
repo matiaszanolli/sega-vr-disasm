@@ -121,9 +121,9 @@ camera_snapshot_wrapper:
         move.w  D0,6(A1)                ; maxY = camY (adjust below)
         addi.w  #$1900,D0               ; +0x1900 (~6400 units)
         move.w  D0,6(A1)                ; maxY = camY + 6400
-        ; Fire cmd $05 — SH2 reads culling bounds from frame buffer
-        move.b  #$05,COMM0_LO           ; cmd code = $05 (racing per-frame render)
-        move.b  #$01,COMM0_HI           ; trigger command
+        ; Culling bounds written to frame buffer — SH2 handler $05 reads them
+        ; when the game's normal cmd $05 triggers during racing. No COMM fire
+        ; here: firing cmd $05 during boot/menu would crash SH2 (no entity tables yet).
         rts
 ; state4_epilogue — State 4 tail: async fire-and-forget (VR60 Phase 2B)
 ; Tail-jumped from frame_update_orch_005070 (state 4 handler).

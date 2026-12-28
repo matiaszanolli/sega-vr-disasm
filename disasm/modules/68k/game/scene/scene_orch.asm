@@ -22,21 +22,21 @@
 ;   $C971: ai_input_flags (byte)
 ;   $C973: ai_direction_flags (byte)
 ; Calls:
-;   $00179E: poll_controllers
-;   $0021CA: init handler
-;   $0024CA: scene handler
-;   $00593C: sprite_state_process
-;   $00B684: object_update
-;   $00B6DA: sprite_update
-;   $00C070: handler A
-;   $00C416: handler B
-;   $00C5AE: handler C
+;   SH2_ROUTINE_21CA ($008821CA): init handler
+;   POLL_CONTROLLERS ($0088179E): poll_controllers
+;   SPRITE_STATE_PROCESS ($0088593C): sprite_state_process
+;   SCENE_HANDLER ($008824CA): scene handler
 ; ============================================================================
+
+; External routine addresses (remapped ROM $0088xxxx)
+POLL_CONTROLLERS equ   $0088179E  ; poll_controllers
+SPRITE_STATE_PROC equ  $0088593C  ; sprite_state_process
+SCENE_HANDLER    equ   $008824CA  ; scene handler
 
 scene_orch:
 ; --- entry 1: full orchestrator ---
-        jsr     $008821CA                       ; $00C390  init handler
-        jsr     $0088179E                       ; $00C396  poll_controllers
+        jsr     SH2_ROUTINE_21CA                  ; $00C390  init handler
+        jsr     POLL_CONTROLLERS                  ; $00C396  poll_controllers
         addq.w  #1,($FFFFC080).w                ; $00C39C  frame_counter++
         addq.w  #1,($FFFFC8AA).w                ; $00C3A0  scene_state++
         move.l  #$FFFF0000,($FFFFC970).w        ; $00C3A4  clear work param
@@ -48,8 +48,8 @@ scene_orch:
         andi.b  #$03,D1                         ; $00C3BC  extract bits 0-1
         move.b  D1,($FFFFC973).w                ; $00C3C0  ai_direction_flags
         move.w  A0,($FFFFC8C0).w                ; $00C3C4  advance controller_ptr
-        jsr     $0088593C                       ; $00C3C8  sprite_state_process
-        jsr     $008824CA                       ; $00C3CE  scene handler
+        jsr     SPRITE_STATE_PROC               ; $00C3C8  sprite_state_process
+        jsr     SCENE_HANDLER                   ; $00C3CE  scene handler
         jsr     animated_seq_player+10(pc); $4EBA $F304
         jsr     object_update(pc)       ; $4EBA $F2AA
         addq.b  #1,($FFFFC886).w                ; $00C3DC  scene_counter++
@@ -60,7 +60,7 @@ scene_orch:
         jsr     display_list_builder+20(pc); $4EBA $FC7A
         jmp     scene_state_disp_race_init_phases(pc); $4EFA $0268
 ; --- entry 2: reduced orchestrator ---
-        jsr     $008821CA                       ; $00C3FC  init handler
+        jsr     SH2_ROUTINE_21CA                  ; $00C3FC  init handler
         jsr     $0088179E                       ; $00C402  poll_controllers
         addq.b  #1,($FFFFC886).w                ; $00C408  scene_counter++
         move.w  #$0038,$00FF0008                ; $00C40C  SH2 COMM = $38

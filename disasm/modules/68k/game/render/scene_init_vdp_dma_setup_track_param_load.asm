@@ -18,10 +18,14 @@
 ;   $FEA8: track_id_A (byte)
 ;   $FEAC: track_id_B (byte)
 ; Calls:
-;   $00483E: nametable_init_A
-;   $004842: nametable_init_B
-;   $0048B8: palette_init
+;   NAMETABLE_INIT_A ($0088483E): nametable_init_A
+;   SH2_INIT_A ($00884842): nametable_init_B (tail)
+;   PALETTE_INIT ($008848B8): palette_init (tail)
 ; ============================================================================
+
+; External routine addresses (remapped ROM $0088xxxx)
+NAMETABLE_INIT_A equ   $0088483E  ; nametable_init_A
+PALETTE_INIT     equ   $008848B8  ; palette_init
 
 scene_init_vdp_dma_setup_track_param_load:
 ; --- data prefix: 48 bytes (12 longword scene config entries) ---
@@ -34,12 +38,12 @@ scene_init_vdp_dma_setup_track_param_load:
 ; --- code block A: VDP CRAM setup + palette init ---
         move.l  #$40000000,(A5)                 ; $00D42C  VDP CRAM address
         moveq   #$00,D1                         ; $00D432  D1 = 0
-        jmp     $008848B8                       ; $00D434  palette_init (tail)
+        jmp     PALETTE_INIT                      ; $00D434  palette_init (tail)
 ; --- code block B: nametable init ---
         lea     ($FFFF8000).w,A1                ; $00D43A  A1 → VDP work buffer
         moveq   #$00,D1                         ; $00D43E  D1 = 0
-        jsr     $0088483E                       ; $00D440  nametable_init_A
-        jmp     $00884842                       ; $00D446  nametable_init_B (tail)
+        jsr     NAMETABLE_INIT_A                  ; $00D440  nametable_init_A
+        jmp     SH2_INIT_A                        ; $00D446  nametable_init_B (tail)
 ; --- data table: 4 track parameter bytes ---
 .track_table:
         dc.b    $05,$0A,$0F,$14                 ; $00D44C

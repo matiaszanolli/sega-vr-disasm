@@ -15,11 +15,15 @@
 ;   $C886: scene counter (byte, +1)
 ;   $C8C4: sub_state (byte, dispatch index)
 ; Calls:
-;   $0021CA: sfx_queue_process
-;   $0025B0: init_handler
-;   $0028C2: VDPSyncSH2
-;   $006D9C: sprite_setup
+;   SH2_ROUTINE_21CA ($008821CA): sfx_queue_process
+;   SH2_ROUTINE_25B0 ($008825B0): init_handler
+;   VDPSYNC_SH2 ($008828C2): VDPSyncSH2
+;   SPRITE_SETUP ($00886D9C): sprite_setup
 ; ============================================================================
+
+; External routine addresses (remapped ROM $0088xxxx)
+VDPSYNC_SH2  equ     $008828C2  ; VDPSyncSH2
+SPRITE_SETUP equ     $00886D9C  ; sprite_setup
 
 scene_state_disp:
 ; --- data prefix: 9-word parameter table (DATA) ---
@@ -33,7 +37,7 @@ scene_state_disp:
         dc.w    $1000                           ; $00C45A  constant ($1000)
         dc.w    $1000                           ; $00C45C  constant ($1000)
 ; --- code ---
-        jsr     $008821CA                       ; $00C45E  sfx_queue_process
+        jsr     SH2_ROUTINE_21CA                  ; $00C45E  sfx_queue_process
         moveq   #$00,D0                         ; $00C464  clear high bits
         move.b  ($FFFFC8C4).w,D0               ; $00C466  D0 = sub_state
         movea.l $00C470(PC,D0.W),A1            ; $00C46A  A1 = handler address
@@ -44,9 +48,9 @@ scene_state_disp:
         dc.l    $0088C4C2                       ; $00C478  [8] → $00C4C2 (past fn)
         dc.l    $0088C53C                       ; $00C47C  [C] → $00C53C (past fn)
 ; --- state 0 handler ---
-        jsr     $008828C2                       ; $00C480  VDPSyncSH2
-        jsr     $008825B0                       ; $00C486  init_handler
-        jsr     $00886D9C                       ; $00C48C  sprite_setup
+        jsr     VDPSYNC_SH2                     ; $00C480  VDPSyncSH2
+        jsr     SH2_ROUTINE_25B0                ; $00C486  init_handler
+        jsr     SPRITE_SETUP                    ; $00C48C  sprite_setup
         addq.b  #1,($FFFFC886).w               ; $00C492  scene counter++
         addq.b  #4,($FFFFC8C4).w               ; $00C496  advance sub_state
         move.w  #$0010,$00FF0008               ; $00C49A  SH2 COMM = $10

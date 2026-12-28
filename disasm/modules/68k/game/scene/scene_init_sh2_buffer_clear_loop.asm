@@ -22,17 +22,21 @@
 ;   $00884842: SH2 init B (called 16 times)
 ; ============================================================================
 
+; External SH2 routine addresses (remapped ROM $0088xxxx)
+SH2_INIT_483A equ     $0088483A  ; SH2 init A (single call, alt entry)
+; SH2_INIT_A  ($00884842): SH2 init A (called 16 times in loop) — defined in scene_init.asm
+
 scene_init_sh2_buffer_clear_loop:
         move.l  ($FFFFC260).w,-(A7)            ; $00CD92  save $C260 to stack
         lea     ($FFFFC000).w,A1               ; $00CD96  A1 → SH2 buffer A
         moveq   #$00,D1                         ; $00CD9A  D1 = 0
-        jsr     $0088483A                       ; $00CD9C  SH2 init A
+        jsr     SH2_INIT_483A                   ; $00CD9C  SH2 init A (alt entry)
         move.l  (A7)+,($FFFFC260).w            ; $00CDA2  restore $C260
         lea     ($FFFF9000).w,A1               ; $00CDA6  A1 → SH2 buffer B
         moveq   #$00,D1                         ; $00CDAA  D1 = 0
         moveq   #$0F,D7                         ; $00CDAC  loop 16 times
 .init_loop:
-        jsr     $00884842                       ; $00CDAE  SH2 init B
+        jsr     SH2_INIT_A                      ; $00CDAE  SH2 init A (called 16x)
         dbra    D7,.init_loop                   ; $00CDB4  next iteration
         moveq   #$00,D1                         ; $00CDB8  D1 = 0
         move.b  D1,($FFFFC30E).w               ; $00CDBA  clear control flags

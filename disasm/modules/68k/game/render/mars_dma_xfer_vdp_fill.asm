@@ -27,16 +27,16 @@ mars_dma_xfer_vdp_fill:
         lea     $00FF6000,a1                    ; source buffer
         lea     MARS_FIFO,a2                    ; FIFO register
 ; --- stream 10 blocks to MARS FIFO ---
-        jsr     $008988EC
-        jsr     $008988EC
-        jsr     $008988EC
-        jsr     $008988EC
-        jsr     $008988EC
-        jsr     $008988EC
-        jsr     $008988EC
-        jsr     $008988EC
-        jsr     $008988EC
-        jmp     $008988EC                       ; last block + return
+        jsr     BLOCK_COPY_256
+        jsr     BLOCK_COPY_256
+        jsr     BLOCK_COPY_256
+        jsr     BLOCK_COPY_256
+        jsr     BLOCK_COPY_256
+        jsr     BLOCK_COPY_256
+        jsr     BLOCK_COPY_256
+        jsr     BLOCK_COPY_256
+        jsr     BLOCK_COPY_256
+        jmp     BLOCK_COPY_256                       ; last block + return
 ; --- entry 2: MARS VDP fill ---
         lea     MARS_SYS_BASE,a4                ; 32X register base
         move.b  #$00,(a4)                       ; clear adapter control

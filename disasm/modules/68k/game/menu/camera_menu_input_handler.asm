@@ -28,7 +28,7 @@ camera_menu_input_handler:
         bne.w   .action_buttons                 ; $0135CA  pressed → handle action
         btst    #0,D1                           ; $0135CE  down pressed?
         beq.s   .check_up                       ; $0135D2  no → check up
-        jsr     $0088205E                       ; $0135D4  SH2 scene transition
+        jsr     SH2_SCENE_TRANSITION              ; $0135D4  SH2 scene transition
         move.b  #$A9,($FFFFC8A4).w              ; $0135DA  play SFX $A9
         subq.b  #1,($FFFFA019).w                ; $0135E0  decrement mode index
         bcc.w   .update_blink                   ; $0135E4  no underflow → blink
@@ -37,7 +37,7 @@ camera_menu_input_handler:
 .check_up:
         btst    #1,D1                           ; $0135F2  up pressed?
         beq.s   .check_left                     ; $0135F6  no → check left
-        jsr     $0088205E                       ; $0135F8  SH2 scene transition
+        jsr     SH2_SCENE_TRANSITION              ; $0135F8  SH2 scene transition
         move.b  #$A9,($FFFFC8A4).w              ; $0135FE  play SFX $A9
         addq.b  #1,($FFFFA019).w                ; $013604  increment mode index
         cmpi.b  #$05,($FFFFA019).w              ; $013608  index <= 5?

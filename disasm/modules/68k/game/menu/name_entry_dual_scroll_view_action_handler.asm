@@ -35,9 +35,9 @@
 ;   $00B6DA: sprite_update
 ;   $00E35A: sh2_send_cmd
 ;   $00E52C: dma_transfer
-;   $0088179E: controller_poll
-;   $0088205E: SH2 scene transition
-;   $0088FB36: SH2 completion check
+;   POLL_CONTROLLERS ($0088179E): controller_poll
+;   SH2_SCENE_TRANSITION ($0088205E): SH2 scene transition
+;   SH2_COMPLETION_CHECK ($0088FB36): SH2 completion check
 ; ============================================================================
 
 name_entry_dual_scroll_view_action_handler:
@@ -70,7 +70,7 @@ name_entry_dual_scroll_view_action_handler:
         cmpi.w  #$0002,($FFFFA05C).w            ; $011688  action state == 2?
         beq.w   .sh2_check_bit7                 ; $01168E  yes → check SH2
 ; --- poll controllers ---
-        jsr     $0088179E                       ; $011692  controller_poll
+        jsr     POLL_CONTROLLERS                  ; $011692  controller_poll
         move.w  ($FFFFC86C).w,D1                ; $011698  D1 = P1 controller
         move.w  D1,D2                           ; $01169C  D2 = copy
         andi.b  #$F0,D2                         ; $01169E  mask action buttons
@@ -82,7 +82,7 @@ name_entry_dual_scroll_view_action_handler:
         move.b  #$01,($FFFFC80A).w              ; $0116B6  enable display B
         bset    #7,($FFFFC80E).w                ; $0116BC  set display control
         move.b  #$01,($FFFFC802).w              ; $0116C2  enable display C
-        jsr     $0088205E                       ; $0116C8  SH2 scene transition
+        jsr     SH2_SCENE_TRANSITION              ; $0116C8  SH2 scene transition
         bra.w   .revert_state                   ; $0116CE
 ; --- P1 D-pad: scroll ---
 .p1_check_dpad:
@@ -126,7 +126,7 @@ name_entry_dual_scroll_view_action_handler:
         move.b  #$01,($FFFFC80A).w              ; $011754  enable display B
         bset    #7,($FFFFC80E).w                ; $01175A  set display control
         move.b  #$01,($FFFFC802).w              ; $011760  enable display C
-        jsr     $0088205E                       ; $011766  SH2 scene transition
+        jsr     SH2_SCENE_TRANSITION              ; $011766  SH2 scene transition
         bra.w   .revert_state                   ; $01176C
 ; --- P2 D-pad: scroll ---
 .p2_check_dpad:
@@ -149,13 +149,13 @@ name_entry_dual_scroll_view_action_handler:
         bra.w   .revert_state                   ; $0117B2
 ; --- SH2 completion checks ---
 .sh2_check_bit6:
-        jsr     $0088FB36                       ; $0117B6  SH2 completion check
+        jsr     SH2_COMPLETION_CHECK              ; $0117B6  SH2 completion check
         btst    #6,($FFFFC80E).w                ; $0117BC  display bit 6 set?
         bne.s   .revert_state                   ; $0117C2  yes → revert
         clr.w   ($FFFFA05C).w                   ; $0117C4  clear action state
         bra.w   .revert_state                   ; $0117C8
 .sh2_check_bit7:
-        jsr     $0088FB36                       ; $0117CC  SH2 completion check
+        jsr     SH2_COMPLETION_CHECK              ; $0117CC  SH2 completion check
         btst    #7,($FFFFC80E).w                ; $0117D2  display bit 7 set?
         bne.s   .revert_state                   ; $0117D8  yes → revert
         clr.w   ($FFFFA05C).w                   ; $0117DA  clear action state

@@ -37,10 +37,13 @@
 ;   $00E52C: dma_transfer
 ;   $0118D4: time_digit_render
 ;   $0119B8: fn_10200_041 (cursor update)
-;   $0088179E: controller_poll
-;   $0088205E: SH2 scene transition
-;   $0088FB36: SH2 completion check
+;   POLL_CONTROLLERS ($0088179E): controller_poll
+;   SH2_SCENE_TRANSITION ($0088205E): SH2 scene transition
+;   SH2_COMPLETION_CHECK ($0088FB36): SH2 completion check
 ; ============================================================================
+
+; External routine addresses (remapped ROM $0088xxxx)
+; POLL_CONTROLLERS ($0088179E) — defined globally in scene_orch.asm
 
 name_entry_mode_select_input_handler:
         clr.w   D0                              ; $011240  mode = 0
@@ -94,7 +97,7 @@ name_entry_mode_select_input_handler:
         cmpi.w  #$0002,($FFFFA05C).w            ; $0112FE  action state == 2?
         beq.w   .sh2_check_bit7                 ; $011304  yes → check SH2
 ; --- poll controllers ---
-        jsr     $0088179E                       ; $011308  controller_poll
+        jsr     POLL_CONTROLLERS                  ; $011308  controller_poll
         move.w  ($FFFFC86C).w,D1                ; $01130E  D1 = P1 controller
         move.w  D1,D2                           ; $011312  D2 = copy
         andi.b  #$E0,D2                         ; $011314  mask A/B/C buttons
@@ -105,7 +108,7 @@ name_entry_mode_select_input_handler:
         move.b  #$01,($FFFFC80A).w              ; $011326  enable display B
         bset    #7,($FFFFC80E).w                ; $01132C  set display control
         move.b  #$01,($FFFFC802).w              ; $011332  enable display C
-        jsr     $0088205E                       ; $011338  SH2 scene transition
+        jsr     SH2_SCENE_TRANSITION              ; $011338  SH2 scene transition
         move.w  #$0002,($FFFFA05C).w            ; $01133E  action_state = 2
         bra.w   .revert_state                   ; $011344
 ; --- start button handler ---
@@ -125,7 +128,7 @@ name_entry_mode_select_input_handler:
         move.b  #$01,($FFFFC80A).w              ; $01137A  enable display B
         bset    #7,($FFFFC80E).w                ; $011380  set display control
         move.b  #$01,($FFFFC802).w              ; $011386  enable display C
-        jsr     $0088205E                       ; $01138C  SH2 scene transition
+        jsr     SH2_SCENE_TRANSITION              ; $01138C  SH2 scene transition
         move.w  #$0002,($FFFFA05C).w            ; $011392  action_state = 2
         bra.w   .revert_state                   ; $011398
 ; --- D-pad left/right: toggle mode ---
@@ -149,13 +152,13 @@ name_entry_mode_select_input_handler:
         bra.w   .revert_state                   ; $0113D8
 ; --- SH2 completion checks ---
 .sh2_check_bit6:
-        jsr     $0088FB36                       ; $0113DC  SH2 completion check
+        jsr     SH2_COMPLETION_CHECK              ; $0113DC  SH2 completion check
         btst    #6,($FFFFC80E).w                ; $0113E2  display bit 6 set?
         bne.s   .revert_state                   ; $0113E8  yes → revert
         clr.w   ($FFFFA05C).w                   ; $0113EA  clear action state
         bra.w   .revert_state                   ; $0113EE
 .sh2_check_bit7:
-        jsr     $0088FB36                       ; $0113F2  SH2 completion check
+        jsr     SH2_COMPLETION_CHECK              ; $0113F2  SH2 completion check
         btst    #7,($FFFFC80E).w                ; $0113F8  display bit 7 set?
         bne.s   .revert_state                   ; $0113FE  yes → revert
         clr.w   ($FFFFA05C).w                   ; $011400  clear action state

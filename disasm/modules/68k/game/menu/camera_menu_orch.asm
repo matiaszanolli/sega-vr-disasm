@@ -60,7 +60,7 @@ camera_menu_orch:
         beq.w   .sh2_check_bit6                 ; $013504  yes → check SH2
         cmpi.w  #$0002,($FFFFA028).w            ; $013508  action_state == 2?
         beq.w   .sh2_check_bit7                 ; $01350E  yes → check SH2
-        jsr     $0088179E                       ; $013512  poll controllers
+        jsr     POLL_CONTROLLERS                  ; $013512  poll controllers
         move.w  ($FFFFC86C).w,D1                ; $013518  D1 = P1 controller
         bsr.w   camera_menu_input_handler; $6100 $00A6
         move.w  ($FFFFC86E).w,D1                ; $013520  D1 = P2 controller
@@ -73,7 +73,7 @@ camera_menu_orch:
         move.b  #$01,($FFFFC80A).w              ; $013540  enable display B
         bset    #7,($FFFFC80E).w                ; $013546  set display control
         move.b  #$01,($FFFFC802).w              ; $01354C  enable display C
-        jsr     $0088205E                       ; $013552  SH2 scene transition
+        jsr     SH2_SCENE_TRANSITION              ; $013552  SH2 scene transition
         move.w  #$0002,($FFFFA028).w            ; $013558  action_state = 2
         bra.w   .set_display                    ; $01355E
 .dispatch_handler:
@@ -88,13 +88,13 @@ camera_menu_orch:
         jsr     (A0)                            ; $01357C  call handler
         bra.w   .set_display                    ; $01357E
 .sh2_check_bit6:
-        jsr     $0088FB36                       ; $013582  SH2 completion check
+        jsr     SH2_COMPLETION_CHECK              ; $013582  SH2 completion check
         btst    #6,($FFFFC80E).w                ; $013588  display bit 6 set?
         bne.s   .revert_state                   ; $01358E  yes → revert
         clr.w   ($FFFFA028).w                   ; $013590  clear action_state
         bra.w   .revert_state                   ; $013594
 .sh2_check_bit7:
-        jsr     $0088FB36                       ; $013598  SH2 completion check
+        jsr     SH2_COMPLETION_CHECK              ; $013598  SH2 completion check
         btst    #7,($FFFFC80E).w                ; $01359E  display bit 7 set?
         bne.s   .revert_state                   ; $0135A4  yes → revert
         clr.w   ($FFFFA028).w                   ; $0135A6  clear action_state

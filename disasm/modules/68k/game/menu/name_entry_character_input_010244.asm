@@ -37,7 +37,7 @@ name_entry_character_input_010244:
         jsr     MemoryInit(pc)          ; $4EBA $E2E4
         movea.l ($FFFFA018).w,A0                ; $01024A  A0 = P1 name buffer
         bsr.w   name_entry_cursor_render; $6100 $0546
-        jsr     $0088179E                       ; $010252  poll controllers
+        jsr     POLL_CONTROLLERS                  ; $010252  poll controllers
         cmpi.w  #$0001,($FFFFA036).w            ; $010258  confirm state = 1?
         beq.w   .confirm_check                  ; $01025E  yes → check SH2
         move.w  ($FFFFC86C).w,D1                ; $010262  D1 = controller data
@@ -98,7 +98,7 @@ name_entry_character_input_010244:
 .no_action_btn:
         bsr.w   name_entry_input_handler; $6100 $0512
 .confirm_check:
-        jsr     $0088FB36                       ; $01033C  SH2 transition check
+        jsr     SH2_COMPLETION_CHECK              ; $01033C  SH2 transition check
         btst    #6,($FFFFC80E).w                ; $010342  display busy?
         bne.s   .revert_state                   ; $010348  yes → revert
         clr.w   ($FFFFA036).w                   ; $01034A  clear confirm state

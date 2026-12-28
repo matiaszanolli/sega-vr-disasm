@@ -27,7 +27,7 @@ conditional_state_set_enable_flags_sh2_call_0137c0:
         move.b  #$01,($FFFFC80A).w              ; $0137D4: $11FC $0001 $C80A — enable display mode
         bset    #7,($FFFFC80E).w                ; $0137DA: $08F8 $0007 $C80E — set sync bit 7
         move.b  #$01,($FFFFC802).w              ; $0137E0: $11FC $0001 $C802 — enable command flag
-        jsr     $0088205E                       ; $0137E6: $4EB9 $0088 $205E — call SH2 routine
+        jsr     SH2_SCENE_TRANSITION              ; $0137E6: $4EB9 $0088 $205E — call SH2 routine
         move.w  #$0002,($FFFFA028).w            ; $0137EC: $31FC $0002 $A028 — set player data
 .done:
         rts                                     ; $0137F2: $4E75

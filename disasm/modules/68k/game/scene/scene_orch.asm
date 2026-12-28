@@ -61,7 +61,7 @@ scene_orch:
         jmp     scene_state_disp_race_init_phases(pc); $4EFA $0268
 ; --- entry 2: reduced orchestrator ---
         jsr     SH2_ROUTINE_21CA                  ; $00C3FC  init handler
-        jsr     $0088179E                       ; $00C402  poll_controllers
+        jsr     POLL_CONTROLLERS                  ; $00C402  poll_controllers
         addq.b  #1,($FFFFC886).w                ; $00C408  scene_counter++
         move.w  #$0038,$00FF0008                ; $00C40C  SH2 COMM = $38
         rts                                     ; $00C414

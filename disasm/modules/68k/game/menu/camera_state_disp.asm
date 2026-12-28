@@ -73,7 +73,7 @@ camera_state_disp:
         dc.w    $2984                           ; $01330E
         dc.w    $35E6                           ; $013310
 ; --- executable code ---
-        jsr     $00882080                       ; $013312  initialization
+        jsr     SOUND_CMD_DISPATCH                ; $013312  initialization
         move.w  ($FFFFC87E).w,D0                ; $013318  D0 = game_state
         movea.l $013322(PC,D0.W),A1             ; $01331C  A1 = jump_table[state]
         jmp     (A1)                            ; $013320  dispatch
@@ -87,5 +87,5 @@ camera_state_disp:
         bne.s   .done                           ; $013338  yes -> done (no advance)
         addq.w  #4,($FFFFC87E).w                ; $01333A  advance game_state
 .done:
-        jsr     $0088205E                       ; $01333E  SH2 scene transition
+        jsr     SH2_SCENE_TRANSITION              ; $01333E  SH2 scene transition
         rts                                     ; $013344

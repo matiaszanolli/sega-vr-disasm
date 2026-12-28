@@ -19,7 +19,7 @@
 ; ============================================================================
 
 camera_sh2_scene_transition_dual_dma:
-        jsr     $0088205E                       ; $013C30  SH2 scene transition
+        jsr     SH2_SCENE_TRANSITION              ; $013C30  SH2 scene transition
         clr.w   D0                              ; $013C36  mode = 0
         jsr     MemoryInit(pc)          ; $4EBA $A8F2
 .wait_comm0:

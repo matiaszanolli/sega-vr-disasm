@@ -69,6 +69,16 @@ VINT_FLAG2      equ     $C87C   ; Secondary V-INT flag
 ; ROM addresses
 VDP_INIT_TABLE  equ     $008808EE ; VDP register initialization table
 
+; External routine addresses (remapped ROM $0088xxxx)
+SUB_INIT_0C86    equ   $00880C86  ; Sub init routine
+CONTROLLER_PORT_INIT equ   $0088170C  ; controller_port_init
+IO_PORT_INIT     equ   $008818D8  ; io_port_init
+VDP_SETUP        equ   $00880F12  ; VDP setup
+Z80_BUS_VDP_INIT equ   $00880FEA  ; z80_bus_vdp_init
+FM_WRITE         equ   $008814BE  ; fm_write (ROUTINE_14BE)
+ADDITIONAL_INIT  equ   $0088091E  ; Additional init
+MAIN_GAME_WORK   equ   $00880DA2  ; Main game work
+
         org     $000838
 
 ; ============================================================================
@@ -140,7 +150,7 @@ adapter_init:
 ; VDP mode configuration
         move.w  #$8000,VDP_DATA.w               ; $0008BE: $33FC $8000 $C004 - VDP flag
         move.w  #$8134,VDP_DATA.w               ; $0008C4: $33FC $8134 $C004 - Mode register
-        jsr     $00880C86                       ; $0008CA: $4EB9 $0088 $0C86 - Sub init routine
+        jsr     SUB_INIT_0C86                       ; $0008CA: $4EB9 $0088 $0C86 - Sub init routine
         clr.w   $00FFC80C                       ; $0008D0: $4279 $00FF $C80C - Clear RAM
         clr.w   $00FFC80E                       ; $0008D6: $4279 $00FF $C80E
         clr.w   $00FFC82A                       ; $0008DC: $4279 $00FF $C82A
@@ -185,18 +195,18 @@ loc_000920:
         dbra    d7,.clear_ram                   ; $000944: $51CF $FFFC       - Loop
 
 ; System initialization calls
-        jsr     $0088170C                       ; $000948: $4EB9 $0088 $170C - controller_port_init
+        jsr     CONTROLLER_PORT_INIT                ; $000948: $4EB9 $0088 $170C - controller_port_init
         move.w  #$02,VDP_MODE.w                 ; $00094E: $33FC $0002 $C816 - (approximate)
         move.w  #$01,VDP_MODE2.w                ; $000954: $33FC $0001 $C818
-        jsr     $008818D8                       ; $00095A: $4EB9 $0088 $18D8 - io_port_init
-        jsr     $00880F12                       ; $000960: $4EB9 $0088 $0F12 - VDP setup
+        jsr     IO_PORT_INIT                        ; $00095A: $4EB9 $0088 $18D8 - io_port_init
+        jsr     VDP_SETUP                           ; $000960: $4EB9 $0088 $0F12 - VDP setup
         move.w  #$8174,VDP_DATA.w               ; $000966: $33FC $8174 $C004 - VDP mode
-        jsr     $00880FEA                       ; $00096C: $4EB9 $0088 $0FEA - z80_bus_vdp_init
+        jsr     Z80_BUS_VDP_INIT                    ; $00096C: $4EB9 $0088 $0FEA - z80_bus_vdp_init
         move.w  #$8134,VDP_DATA.w               ; $000972: $33FC $8134 $C004 - VDP mode
 
 ; Sound and final init
-        jsr     $008814BE                       ; $000978: $4EB9 $0088 $14BE - fm_write
-        jsr     $0088091E                       ; $00097E: $4EB9 $0088 $091E - Additional init
+        jsr     FM_WRITE                            ; $000978: $4EB9 $0088 $14BE - fm_write
+        jsr     ADDITIONAL_INIT                     ; $00097E: $4EB9 $0088 $091E - Additional init
         move.w  #$4000,VDP_DATA.w               ; $000984: $33FC $4000 $C004 - VDP control
         move.w  #$0002,$C00C.w                  ; $00098A: $33FC $0002 $C00C - VDP test reg
 
@@ -206,7 +216,7 @@ loc_000920:
 .main_loop:
         tst.w   VINT_STATE.w                    ; $00099A: $4A78 $C87A       - Work pending?
         beq.s   .main_loop                      ; $00099E: $67FA             - Wait for V-INT
-        jsr     $00880DA2                       ; $0009A0: $4EB9 $0088 $0DA2 - Main game work
+        jsr     MAIN_GAME_WORK                      ; $0009A0: $4EB9 $0088 $0DA2 - Main game work
         bra.s   .main_loop                      ; $0009A6: $60F4             - Forever
 
 ; Placeholder for non-32X mode handler

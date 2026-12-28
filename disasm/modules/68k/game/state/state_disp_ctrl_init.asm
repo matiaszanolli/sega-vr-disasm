@@ -15,13 +15,16 @@
 ; RAM:
 ;   $C87E: game_state (word)
 ; Calls:
-;   $00882080: SH2 init
-;   $0088179E: controller_poll
+;   SOUND_CMD_DISPATCH ($00882080): SH2 init
+;   POLL_CONTROLLERS ($0088179E): controller_poll
 ;   $01440E: input handler (via bsr.w)
 ; ============================================================================
 
+; POLL_CONTROLLERS ($0088179E) — defined globally in scene_orch.asm
+; SOUND_CMD_DISPATCH ($00882080) — defined globally in palette_scene_dispatch.asm
+
 state_disp_ctrl_init:
-        jsr     $00882080                       ; $0143C6  SH2 init
+        jsr     SOUND_CMD_DISPATCH                ; $0143C6  SH2 init
         move.w  ($FFFFC87E).w,D0               ; $0143CC  D0 = game_state
         movea.l .jump_table(PC,D0.W),A1        ; $0143D0  A1 = handler address
         jmp     (A1)                            ; $0143D4  dispatch
@@ -32,7 +35,7 @@ state_disp_ctrl_init:
         dc.l    $00894400                       ; $0143DE  state 8 → external
 ; --- state 0 handler: controller poll + advance ---
 .state0_handler:
-        jsr     $0088179E                       ; $0143E2  controller_poll
+        jsr     POLL_CONTROLLERS                  ; $0143E2  controller_poll
         jsr     menu_state_dispatch_042(pc); $4EBA $0024
         addq.w  #4,($FFFFC87E).w               ; $0143EC  advance game_state
         move.w  #$0020,$00FF0008               ; $0143F0  display mode = $0020

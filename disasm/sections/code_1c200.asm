@@ -23,6 +23,47 @@
         dc.w    $0020        ; $01C206
 
 ; ============================================================================
+; S-5 Behind-Camera Culling
+; Writes camera-position culling bounds to WRAM $FF6100-$FF6106, then DMA's
+; 8 bytes to the MARS FIFO so SH2 handler $05 can read them and store to
+; SDRAM $0600C0C8/$0600C0CA. SH2 handler $05 skips entities outside the bounds.
+; Camera position: $FF6100+$0016 (X), $FF6100+$0018 (Y).
+; Culling margins: X +/- $3200 (~32000 units), Y +/- $1900 (~6400 units).
+; Called via absolute JSR from state_disp_004cb8 (code_4200 section).
+; ============================================================================
+s5_culling:
+        lea     $00FF6100,A0            ; camera buffer base ($FF6100)
+        lea     $00FF6000,A1            ; culling data buffer ($FF6000)
+        lea     MARS_FIFO,A2            ; FIFO register
+        move.w  $0016(A0),D0            ; camera X from camera buffer ($FF6100+$0016)
+        move.w  D0,(A1)                 ; minX = camX
+        move.w  D0,2(A1)                ; maxX = camX (adjust below)
+        addi.w  #$3200,D0               ; +0x3200 (~32000 units)
+        move.w  D0,2(A1)                ; maxX = camX + 32000
+        move.w  $0018(A0),D0            ; camera Y from camera buffer ($FF6100+$0018)
+        move.w  D0,4(A1)                ; minY = camY
+        move.w  D0,6(A1)                ; maxY = camY (adjust below)
+        addi.w  #$1900,D0               ; +0x1900 (~6400 units)
+        move.w  D0,6(A1)                ; maxY = camY + 6400
+        ; --- DMA 8 bytes (4 words) of culling data to MARS FIFO ---
+        move.w  #8,MARS_DREQ_LEN        ; DMA length = 8 bytes
+        move.b  #$04,MARS_DREQ_CTRL+1   ; DMA mode = 4 (CPU write)
+        move.b  #$02,COMM0_LO           ; cmd code = $02 (scene orchestrator)
+        move.b  #$01,COMM0_HI           ; cmd flag = $01
+.wait_ack:
+        btst    #1,COMM1_LO             ; poll ACK bit
+        beq.s   .wait_ack
+        bclr    #1,COMM1_LO             ; clear ACK bit
+        move.w  (A1)+,(A2)              ; minX
+        move.w  (A1)+,(A2)              ; maxX
+        move.w  (A1)+,(A2)              ; minY
+        move.w  (A1)+,(A2)              ; maxY
+        move.w  #$0500,MARS_DREQ_LEN    ; DMA length for render data
+        move.w  #$0010,$00FF0008        ; SH2 COMM = $10 (moved from state 0 handler)
+        jsr     $0028C2                 ; mars_dma_xfer_vdp_fill — render DMA to SH2
+        rts
+
+; ============================================================================
 ; RESERVED OPTIMIZATION CODE AREA
 ; File:  $01C208 - $01E1FF (8,184 bytes)
 ; 68K:   $89C208 - $89E1FF

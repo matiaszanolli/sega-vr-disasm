@@ -101,6 +101,17 @@ camera_snapshot_wrapper:
         lea     $00FF6090,a1
         movem.l (a0),d0-d3                     ; load 16 bytes from camera buffer
         movem.l d0-d3,(a1)                     ; store to curr snapshot
+        ; --- M2: interpolate camera (prev + curr → $FF6100) ---
+        lea     $00FF6080,a0                   ; prev snapshot
+        lea     $00FF6090,a1                   ; curr snapshot
+        lea     $00FF6100,a2                   ; interpolated camera output
+        moveq   #7,d7                          ; 8 words to average
+.m2_avg_loop:
+        move.w  (a0)+,d0                       ; prev[i]
+        add.w   (a1)+,d0                       ; prev + curr
+        asr.w   #1,d0                          ; / 2
+        move.w  d0,(a2)+                       ; store interpolated
+        dbra    d7,.m2_avg_loop
         ; Step 3: call original DMA function (render DMA to SH2)
         jsr     mars_dma_xfer_vdp_fill(pc)
         ; Step 4: Write culling bounds to frame buffer for SH2 handler $05

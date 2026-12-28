@@ -107,6 +107,8 @@ camera_snapshot_wrapper:
         ; SH2 handler $05 reads bounds from $2400C0C8/$2400C0CA (frame buffer cache-through)
         ; 68K writes to $0400C0C8/$0400C0CA. Bounds: minX=camX, maxX=camX+$3200,
         ; minY=camY, maxY=camY+$1900. If minX=$FFFF or minX==maxX, SH2 skips render.
+        ; Written every frame from state_disp_004cb8 (racing dispatcher) so bounds
+        ; are fresh when SH2 processes cmd $05 during racing.
         lea     $00FF6100,A0            ; camera buffer base ($FF6100)
         lea     $00FFC0C8,A1            ; frame buffer culling bounds ($0400C0C8)
         move.w  $0016(A0),D0            ; camera X from camera buffer ($FF6100+$0016)
@@ -119,12 +121,10 @@ camera_snapshot_wrapper:
         move.w  D0,6(A1)                ; maxY = camY (adjust below)
         addi.w  #$1900,D0               ; +0x1900 (~6400 units)
         move.w  D0,6(A1)                ; maxY = camY + 6400
-        ; Fire cmd $05 — SH2 reads culling bounds from frame buffer, no ACK wait
+        ; Fire cmd $05 — SH2 reads culling bounds from frame buffer
         move.b  #$05,COMM0_LO           ; cmd code = $05 (racing per-frame render)
         move.b  #$01,COMM0_HI           ; trigger command
         rts
-
-; ============================================================================
 ; state4_epilogue — State 4 tail: async fire-and-forget (VR60 Phase 2B)
 ; Tail-jumped from frame_update_orch_005070 (state 4 handler).
 ;

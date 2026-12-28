@@ -11,7 +11,6 @@
         include "modules/68k/game/state/weighted_timer_average_a.asm"
         include "modules/68k/game/state/randomized_timer_decrement_b.asm"
         include "modules/68k/game/state/weighted_timer_average_b.asm"
-        include "modules/68k/game/state/randomized_timer_decrement_c.asm"
         include "modules/68k/game/race/audio_trigger_frequency_calc.asm"
         include "modules/68k/game/race/randomized_sound_param_0023c2.asm"
         include "modules/68k/game/physics/weighted_average_pos_clamp_0023dc.asm"
@@ -102,29 +101,32 @@ camera_snapshot_wrapper:
         lea     $00FF6090,a1
         movem.l (a0),d0-d3                     ; load 16 bytes from camera buffer
         movem.l d0-d3,(a1)                     ; store to curr snapshot
-        ; Step 3: call original DMA function
+        ; Step 3: call original DMA function (render DMA to SH2)
         jsr     mars_dma_xfer_vdp_fill(pc)
-        rts
-
-; ============================================================================
-; camera_avg_and_redma — Average camera and re-send DMA to SH2
-; Averages 8 words between prev ($FF6080) and curr ($FF6090),
-; writes result to $FF6100, then re-DMAs $FF6000 block to SH2.
-; Clobbers: D0, D7, A0-A2 (plus whatever mars_dma_xfer_vdp_fill uses)
-; Size: 38 bytes
-; ============================================================================
-camera_avg_and_redma:
-        lea     $00FF6080,a0                   ; prev snapshot
-        lea     $00FF6090,a1                   ; curr snapshot
-        lea     $00FF6100,a2                   ; camera buffer output
-        moveq   #7,d7                          ; 8 words to average
-.avg_loop:
-        move.w  (a0)+,d0                       ; prev[i]
-        add.w   (a1)+,d0                       ; prev + curr
-        asr.w   #1,d0                          ; / 2
-        move.w  d0,(a2)+                       ; store averaged
-        dbra    d7,.avg_loop
-        jsr     mars_dma_xfer_vdp_fill(pc)     ; re-DMA to SH2
+        ; Step 4: Non-blocking culling DMA — fire cmd $05 after render ACK
+        ; SH2 handler $05 reads culling bounds from SDRAM $0600C0C8/$0600C0CA
+        ; and skips off-screen entities. No ACK wait — stale bounds are valid.
+        ; (DREQ_LEN/DREQ_CTRL not needed — BLOCK_COPY_256 does direct FIFO writes)
+        lea     $00FF6100,A0            ; camera buffer base ($FF6100)
+        lea     $00FF6200,A1            ; culling data buffer ($FF6200)
+        move.w  $0016(A0),D0            ; camera X from camera buffer ($FF6100+$0016)
+        move.w  D0,(A1)                 ; minX = camX
+        move.w  D0,2(A1)                ; maxX = camX (adjust below)
+        addi.w  #$3200,D0               ; +0x3200 (~32000 units)
+        move.w  D0,2(A1)                ; maxX = camX + 32000
+        move.w  $0018(A0),D0            ; camera Y from camera buffer ($FF6100+$0018)
+        move.w  D0,4(A1)                ; minY = camY
+        move.w  D0,6(A1)                ; maxY = camY (adjust below)
+        addi.w  #$1900,D0               ; +0x1900 (~6400 units)
+        move.w  D0,6(A1)                ; maxY = camY + 6400
+        ; Fire-and-forget DMA to MARS FIFO (no ACK wait)
+        move.b  #$05,COMM0_LO           ; cmd code = $05 (racing per-frame render)
+        move.b  #$01,COMM0_HI           ; trigger command
+        lea     MARS_FIFO,A2            ; FIFO register
+        move.w  (A1)+,(A2)              ; minX
+        move.w  (A1)+,(A2)              ; maxX
+        move.w  (A1)+,(A2)              ; minY
+        move.w  (A1)+,(A2)              ; maxY
         rts
 
 ; ============================================================================

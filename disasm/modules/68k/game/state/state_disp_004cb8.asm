@@ -41,7 +41,7 @@ state_disp_004cb8:
         dc.l    $00884D7A                       ; $004CD2  [0C] → $004D7A (past fn)
         dc.l    $0088573C                       ; $004CD6  [10] → $00573C (past fn)
 ; --- state 0 handler ---
-        jsr     mars_dma_xfer_vdp_fill(pc); $4EBA $DBE6
+        jsr     camera_snapshot_wrapper(pc); culling + render DMA wrapper
         jsr     sound_update_disp(pc)   ; $4EBA $D3F6
         jsr     cascaded_frame_counter+10(pc); $4EBA $63BA
         jsr     speed_scale_simple(pc)  ; $4EBA $6344

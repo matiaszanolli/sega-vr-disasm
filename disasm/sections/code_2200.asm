@@ -101,8 +101,27 @@ camera_snapshot_wrapper:
         lea     $00FF6090,a1
         movem.l (a0),d0-d3                     ; load 16 bytes from camera buffer
         movem.l d0-d3,(a1)                     ; store to curr snapshot
-        ; Step 3: call original DMA function
+        ; Step 3: call original DMA function (render DMA to SH2)
         jsr     mars_dma_xfer_vdp_fill(pc)
+        ; Step 4: Write culling bounds to frame buffer for SH2 handler $05
+        ; SH2 handler $05 reads bounds from $2400C0C8/$2400C0CA (frame buffer cache-through)
+        ; 68K writes to $0400C0C8/$0400C0CA. Bounds: minX=camX, maxX=camX+$3200,
+        ; minY=camY, maxY=camY+$1900. If minX=$FFFF or minX==maxX, SH2 skips render.
+        lea     $00FF6100,A0            ; camera buffer base ($FF6100)
+        lea     $00FFC0C8,A1            ; frame buffer culling bounds ($0400C0C8)
+        move.w  $0016(A0),D0            ; camera X from camera buffer ($FF6100+$0016)
+        move.w  D0,(A1)                 ; minX = camX
+        move.w  D0,2(A1)                ; maxX = camX (adjust below)
+        addi.w  #$3200,D0               ; +0x3200 (~32000 units)
+        move.w  D0,2(A1)                ; maxX = camX + 32000
+        move.w  $0018(A0),D0            ; camera Y from camera buffer ($FF6100+$0018)
+        move.w  D0,4(A1)                ; minY = camY
+        move.w  D0,6(A1)                ; maxY = camY (adjust below)
+        addi.w  #$1900,D0               ; +0x1900 (~6400 units)
+        move.w  D0,6(A1)                ; maxY = camY + 6400
+        ; Fire cmd $05 — SH2 reads culling bounds from frame buffer, no ACK wait
+        move.b  #$05,COMM0_LO           ; cmd code = $05 (racing per-frame render)
+        move.b  #$01,COMM0_HI           ; trigger command
         rts
 
 ; ============================================================================

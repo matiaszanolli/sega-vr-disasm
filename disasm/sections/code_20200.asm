@@ -3143,7 +3143,7 @@ vdp_wait_test:                   ; $02050C
         dc.w    $4480        ; $0219B2
         dc.w    $0600        ; $0219B4
         dc.w    $4274        ; $0219B6
-        dc.w    $0600        ; $0219B8
+        dc.w    $2400        ; $0219B8 — was $0600: culling bounds addr now frame buffer cache-through $2400C0C8
         dc.w    $C0C8        ; $0219BA
         dc.w    $0600        ; $0219BC
         dc.w    $441C        ; $0219BE

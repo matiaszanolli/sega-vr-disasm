@@ -150,7 +150,7 @@ sh2_display_and_palette_init:
 
 ; --- Single-screen tile layout ---
         LEA     $000E8A00,A0                    ; $00D624 ; name table data
-        MOVEA.L #$0603B600,A1                   ; $00D62A ; SH2 dest
+        MOVEA.L #$0603A600,A1                   ; $00D62A ; SH2 dest
         DC.W    $6100,$0CE4         ; BSR.W  $00E316; $00D630 ; sh2_send_cmd_wait
         LEA     $000EB980,A0                    ; $00D634 ; extended tile data
         MOVEA.L #$0603DA00,A1                   ; $00D63A ; SH2 dest
@@ -170,7 +170,7 @@ sh2_display_and_palette_init:
 ; --- Split-screen tile layout ---
 .split_screen_path:
         LEA     $000E8E10,A0                    ; $00D670 ; split name table
-        MOVEA.L #$0603B600,A1                   ; $00D676 ; SH2 dest
+        MOVEA.L #$0603A600,A1                   ; $00D676 ; SH2 dest
         DC.W    $6100,$0C98         ; BSR.W  $00E316; $00D67C ; sh2_send_cmd_wait
         LEA     $000E8FB0,A0                    ; $00D680 ; split tile ext
         MOVEA.L #$0603DA00,A1                   ; $00D686 ; SH2 dest

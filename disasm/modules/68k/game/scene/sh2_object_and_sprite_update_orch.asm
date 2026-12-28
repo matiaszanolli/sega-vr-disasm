@@ -21,14 +21,19 @@ sh2_object_and_sprite_update_orch:
         jsr     MemoryInit(pc)          ; $4EBA $0858
         jsr     object_update(pc)       ; $4EBA $D9AC
         jsr     animated_seq_player+10(pc); $4EBA $D9FE
-; --- Send 3D geometry to SH2 ---
+; --- Send 3D geometry + sprite data to SH2 (batched) ---
+; Geometry: SDRAM $06037000 → framebuffer $24018010, 288×48
+; Sprite:   SDRAM $0603A600 → framebuffer $2401B010, 288×24
+; Both are contiguous in SDRAM (sprite starts at $0603A600 = geometry + 288×48)
+; and contiguous in framebuffer ($24018010 + 288×48 = $2401B010).
+; Single DMA call copies both blocks in one COMM handshake.
 .wait_comm_ready:
         TST.B  COMM0_HI                        ; $00DCDE ; SH2 busy?
         BNE.S  .wait_comm_ready                 ; $00DCE4
         MOVEA.L #$06037000,A0                   ; $00DCE6 ; 3D geo src (SDRAM)
         MOVEA.L #$24018010,A1                   ; $00DCEC ; frame buf dst
         MOVE.W  #$0120,D0                       ; $00DCF2 ; width = 288
-        MOVE.W  #$0030,D1                       ; $00DCF6 ; height = 48
+        MOVE.W  #$0048,D1                       ; $00DCF6 ; height = 72 (geo 48 + sprite 24)
         DC.W    $6100,$065E         ; BSR.W  $00E35A; $00DCFA ; sh2_send_cmd
 ; --- Send overlay tiles (5 panels, bit-masked) ---
         BTST    #7,(-600).W                     ; $00DCFE ; overlays disabled?
@@ -51,12 +56,10 @@ sh2_object_and_sprite_update_orch:
         ADDQ.W  #1,D3                           ; $00DD36 ; next panel
         DBRA    D4,.overlay_loop                ; $00DD38
 ; --- Send sprite data block ---
-.send_sprite_data:
-        MOVEA.L #$0603B600,A0                   ; $00DD3C ; sprite src (SDRAM)
-        MOVEA.L #$24014010,A1                   ; $00DD42 ; sprite dst
-        MOVE.W  #$0120,D0                       ; $00DD48 ; width = 288
-        MOVE.W  #$0018,D1                       ; $00DD4C ; height = 24
-        DC.W    $6100,$0608         ; BSR.W  $00E35A; $00DD50 ; sh2_send_cmd
+; NOTE: Sprite data is now batched with geometry data above (single sh2_send_cmd).
+; Sprite data in SDRAM $0603A600 (immediately after geometry at $06037000+288×48)
+; Sprite dest: $2401B010 (immediately after geometry dest $24018010+288×48)
+        .send_sprite_data:
 ; --- Text overlay 1: compute address from palette index ---
 ; Address = base + (cam_idx * 16 * 4 + cam_idx * 16) * 2
 ; This is cam_idx * 80 (multiply via shifts+adds)

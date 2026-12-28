@@ -60,7 +60,7 @@ s5_culling:
         move.w  (A1)+,(A2)              ; maxY
         move.w  #$0500,MARS_DREQ_LEN    ; DMA length for render data
         move.w  #$0010,$00FF0008        ; SH2 COMM = $10 (moved from state 0 handler)
-        jsr     $0028C2                 ; mars_dma_xfer_vdp_fill — render DMA to SH2
+        jsr     $008828C2               ; mars_dma_xfer_vdp_fill — render DMA to SH2 (file $0028C2 → 68K $008828C2)
         rts
 
 ; ============================================================================

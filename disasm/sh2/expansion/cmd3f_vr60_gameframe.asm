@@ -102,7 +102,7 @@ cmd3f_vr60_gameframe:
 
     /* === SPRITE BLOCK COPY: $0603B600 → $0401B010, 72 longs × 24 rows === */
     /* R6 = $0200 (stride preserved from geometry copy) */
-    /* offset 62 */ mov.l   @(.spr_src,pc),r3    /* R3 = $0603A600 (src) */
+    /* offset 62 */ mov.l   @(.spr_src,pc),r3    /* R3 = $0603B600 (src) */
     /* offset 64 */ mov.l   @(.spr_dst,pc),r0    /* R0 = $0401B010 (dest base) */
     /* offset 66 */ mov     #24,r2               /* R2 = 24 rows */
 .spr_row:
@@ -351,7 +351,7 @@ cmd3f_vr60_gameframe:
 .geo_dst:
     .long   0x04012010              /* Geometry dest (framebuffer, cached write) */
 .spr_src:
-    .long   0x0603A600              /* Sprite source (SDRAM, native read) */
+    .long   0x0603B600              /* Sprite source (SDRAM, native read) */
 .spr_dst:
     .long   0x0401B010              /* Sprite dest (framebuffer, cached write) */
 .ent_dst:

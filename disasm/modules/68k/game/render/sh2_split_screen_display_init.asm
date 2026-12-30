@@ -144,7 +144,7 @@ sh2_split_screen_display_init:
         MOVEA.L #$06038000,A1                   ; $00E76E ; SH2 SDRAM dest
         DC.W    $4EBA,$FBA0         ; JSR     $00E316(PC); $00E774 ; sh2_send_cmd_wait
         LEA     $000E9450,A0                    ; $00E778 ; block 2: name table
-        MOVEA.L #$0603A600,A1                   ; $00E77E ; SH2 SDRAM dest
+        MOVEA.L #$0603B600,A1                   ; $00E77E ; SH2 SDRAM dest
         DC.W    $4EBA,$FB90         ; JSR     $00E316(PC); $00E784 ; sh2_send_cmd_wait
         LEA     $000E90A0,A0                    ; $00E788 ; block 3: overlay
         MOVEA.L #$0603D100,A1                   ; $00E78E ; SH2 SDRAM dest

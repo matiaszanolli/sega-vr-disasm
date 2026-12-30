@@ -51,7 +51,7 @@ sh2_dual_screen_object_update_orch:
         MOVE.W  #$0120,D0                       ; $00DEF4
         MOVE.W  #$0030,D1                       ; $00DEF8
         DC.W    $6100,$045C         ; BSR.W  $00E35A; $00DEFC
-        MOVEA.L #$0603A600,A0                   ; $00DF00
+        MOVEA.L #$0603B600,A0                   ; $00DF00 ; sprite src (SDRAM)
         MOVEA.L #$2401C010,A1                   ; $00DF06
         MOVE.W  #$0120,D0                       ; $00DF0C
         MOVE.W  #$0010,D1                       ; $00DF10

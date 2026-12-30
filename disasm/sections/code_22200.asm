@@ -1896,7 +1896,25 @@
 ; vertex_transform: JMP trampoline to expansion ROM (starts at $0234C8)
 ; S-6: Redirects to vertex_transform_optimized at $3011E0 (coord_transform inlined)
 ; Saves ~4,800 cycles/frame by eliminating BSR/RTS overhead for coord_transform
+        ifd     VR60_LOOK
+; Same trampoline, then a choice of corner routine in the unused words. This
+; block is copied to on-chip RAM, so its relative branches stay inside it.
+        dc.w    $D001,$402B,$0009,$0009,$0230,$11E0
+        dc.w    $52E4        ; $0234D4  MOV.L @(16,R14),R2 = centre row
+        dc.w    $E038        ; $0234D6  MOV #56,R0
+        dc.w    $3200        ; $0234D8  CMP/EQ R0,R2
+        dc.w    $8901        ; $0234DA  BT $0234E0
+        dc.w    $A08B        ; $0234DC  BRA $0235F6 (screen_coords_short)
+        dc.w    $0009        ; $0234DE  NOP
+        dc.w    $D101        ; $0234E0  MOV.L @($0234E8),R1
+        dc.w    $412B        ; $0234E2  JMP @R1
+        dc.w    $0009        ; $0234E4  NOP
+        dc.w    $0009        ; $0234E6
+        dc.w    $0230,$6260  ; $0234E8  look_corners
+        dc.w    $0009        ; $0234EC
+        else
         include "sh2/generated/vertex_transform_orig.inc"
+        endif
 ; ═══════════════════════════════════════════════════════════════════════════
 ; wait_ready: Wait for Ready / Hardware Sync (26 bytes, $0234EE-$023507)
 ; Source: disasm/sh2/3d_engine/wait_ready.asm
@@ -1906,7 +1924,11 @@
 ; frustum_cull_short: Frustum Culling / Visibility Dispatcher (238 bytes: $023508-$0235F5)
 ; Core visibility testing hub - coordinates all frustum culling
 ; Calls: screen_coords_short, bounds_compare_short, func_029, scanline_setup, render_quad_short, render_dispatch_short
+        ifd     VR60_LOOK
+        include "sh2/generated/frustum_cull_look.inc"   ; BSR $0234D4 at $02350E
+        else
         include "sh2/generated/frustum_cull_short.inc"
+        endif
 ; screen_coords_short: Screen Coordinate Calculator (62 bytes: $0235F6-$023633)
 ; Calculates screen-space coordinates for quad vertices
         include "sh2/generated/screen_coords_short.inc"

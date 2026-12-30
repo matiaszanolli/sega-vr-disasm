@@ -49,8 +49,14 @@ object_visibility_collector:
         bgt.s   .load_geometry                  ; $0071FA
         lea     $0089A434,A3                    ; $0071FC  alternate table for state 4
 .load_geometry:
+        ifd     VR60_LOOK
+        jsr     look_sections+$00880000
+        nop
+        nop
+        else
         movea.l $00(A3,D0.W),A3                 ; $007202  geometry data pointer
         move.l  #$2207FFFE,D3                   ; $007206  sentinel value
+        endif
         dc.w    $43FA,$003A         ; lea     $007248(pc),A1  ; pointer table (after function)
         movea.l $00(A1,D2.W),A1                 ; $007210  table[race_state]
         lea     $00FF6000,A2                    ; $007214  output buffer

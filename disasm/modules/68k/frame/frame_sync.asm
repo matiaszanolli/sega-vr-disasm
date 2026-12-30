@@ -39,9 +39,6 @@ COMM_FLAG_F0    equ     $00F0       ; Communication ready flag
 SOUND_INIT_A    equ     $0030       ; Sound port A init value
 SOUND_INIT_B    equ     $0003       ; Sound port B init value
 
-; External routine addresses (remapped ROM $0088xxxx)
-SH2_SYNC_ROUTINE equ     $008B0004  ; SH2 frame sync routine
-
         org     $00203A
 
 ; ============================================================================
@@ -56,7 +53,7 @@ SH2_SYNC_ROUTINE equ     $008B0004  ; SH2 frame sync routine
 
 sh2_frame_sync:
         movem.l d0-d7/a0-a6,-(sp)               ; $00203A: $48E7 $FFFE - Save D0-D7/A0-A6
-        jsr     SH2_SYNC_ROUTINE                ; $00203E: $4EB9 $008B $0004 - Call SH2 sync
+        jsr     $008B0004                       ; $00203E: $4EB9 $008B $0004 - Call SH2 sync
         movem.l (sp)+,d0-d7/a0-a6               ; $002044: $4CDF $7FFF - Restore D0-D7/A0-A6
         rts                                     ; $002048: $4E75
 

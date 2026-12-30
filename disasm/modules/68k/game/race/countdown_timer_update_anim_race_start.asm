@@ -41,9 +41,6 @@
 ; Uses:  D0 (preserved by subroutine call convention — caller saves)
 ; ============================================================================
 
-; External routine addresses (remapped ROM $0088xxxx)
-PRE_RACE_HANDLER equ   $00882066  ; pre-race handler (called at frame 1241)
-
 countdown_timer_update_anim_race_start:
 ; --- Advance countdown animation timer (clamped to 48) ---
         addq.w  #2,($FFFFC0C6).w                ; $00C618: $5478 $C0C6 — timer += 2
@@ -62,7 +59,7 @@ countdown_timer_update_anim_race_start:
 .check_prerace:
         cmpi.w  #$04D9,($FFFFC080).w            ; $00C63E: $0C78 $04D9 $C080 — frame 1241?
         bne.s   .check_race_start                ; $00C644: $6606 — not yet
-        jsr     PRE_RACE_HANDLER                     ; $00C646: $4EB9 $0088 $2066 — pre-race handler
+        jsr     $00882066                        ; $00C646: $4EB9 $0088 $2066 — pre-race handler
 
 ; --- Check for race start trigger (frame 1296) ---
 .check_race_start:

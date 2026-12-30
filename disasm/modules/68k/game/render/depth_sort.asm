@@ -1,94 +1,72 @@
 ; ============================================================================
-; depth_sort — Depth Sort (Insertion Sort, Descending)
-; ROM Range: $009DD6+ (132 bytes)
+; depth_sort — Depth Sort (Bubble Sort by Priority + Direction Tie-Break)
+; ROM Range: $009DD6-$009E5A (132 bytes)
 ; ============================================================================
-; Sorts a 16-element array of 4-byte entries using insertion sort.
-; Primary key: word at entry+$00 (descending = largest first).
-;
-; Insertion sort replaces the previous selection sort (QW-4a) for better
-; performance on nearly-sorted frame-to-frame data. Racing entity positions
-; change slowly between frames, so most elements are already in order.
-; Typical cost: 15 fast-path comparisons + 2-4 element shifts vs the
-; previous 2-3 full passes of 15 comparisons each.
-;
-; Camera-quadrant tie-break removed: equal-key elements maintain their
-; relative order from the previous frame (stable sort). The original sort
-; reordered equal-key elements by camera direction, but this only affects
-; overlapping same-depth entities (rare, cosmetic z-ordering).
-;
-; D7 BUG FIX: The previous QW-4a optimization clobbered D7 (swap flag),
-; but the caller (race_pos_sorting_and_rank_assignment) uses D7 to hold
-; old_sort_key_b across the sort calls. Insertion sort does not use D7.
+; Sorts a 16-element array of 4-byte entries using bubble sort.
+; Primary key: word at entry+$00 (ascending = back-to-front).
+; Tie-break: when keys are equal, compares x/y positions of the referenced
+; objects based on camera direction quadrant (painter's algorithm ordering).
 ;
 ; Data prefix: 6 words of priority key pairs used elsewhere as lookup data.
 ;
 ; Entry: A0 = sort array (16 entries × 4 bytes: word key + word obj_ptr)
-; Uses: D0, D1, D2, A0, A1, A2
-; Preserves: D3-D7, A3-A6
+; Uses: D0, D1, D2, D7, A0, A1, A2, A3
+; Object fields (via indirect pointers at entry+$02):
+;   +$1E: direction (used for quadrant computation)
+;   +$30: x_position
+;   +$34: y_position
 ; ============================================================================
 
 depth_sort:
 ; --- data prefix (6 words) ---------------------------------------------------
         dc.w    $B3BB,$B3BC,$CCCD,$CCCE,$CFD0,$CFD1
-; --- insertion sort (entry at depth_sort+12) ----------------------------------
-        moveq   #$0E,D1                         ; 15 elements to insert
-        lea     4(A0),A1                        ; A1 = &array[1] (first to insert)
-.outer:
-        move.w  (A1),D2                         ; D2 = current element's sort key
-        cmp.w   -4(A1),D2                       ; compare with previous element
-        ble.s   .advance                        ; current <= previous → in order (descending)
-        ; --- out of order: shift previous elements forward, insert current ---
-        move.l  (A1),D0                         ; D0 = save current element (key:ptr)
-        movea.l A1,A2                           ; A2 = shift scan pointer
-.shift:
-        move.l  -4(A2),(A2)                     ; shift previous element forward
-        subq.l  #4,A2                           ; scan backwards
-        cmpa.l  A0,A2                           ; reached start of array?
-        beq.s   .insert                         ; yes → insert at position 0
-        cmp.w   -4(A2),D2                       ; compare with next previous element
-        bgt.s   .shift                          ; current > that one → keep shifting
-.insert:
-        move.l  D0,(A2)                         ; insert saved element at found position
-.advance:
-        addq.l  #4,A1                           ; advance to next element
-        dbra    D1,.outer                       ; loop for all 15 elements
-        rts
-; --- NOP padding to maintain 132-byte function size ---------------------------
-        nop
-        nop
-        nop
-        nop
-        nop
-        nop
-        nop
-        nop
-        nop
-        nop
-        nop
-        nop
-        nop
-        nop
-        nop
-        nop
-        nop
-        nop
-        nop
-        nop
-        nop
-        nop
-        nop
-        nop
-        nop
-        nop
-        nop
-        nop
-        nop
-        nop
-        nop
-        nop
-        nop
-        nop
-        nop
-        nop
-        nop
-        nop
+; --- code starts here --------------------------------------------------------
+        moveq   #$0E,D1                         ; $009DE2  outer loop: 15 passes
+.outer_loop:
+        lea     $0004(A0),A1                    ; $009DE4  A1 = next element
+        move.w  D1,D2                           ; $009DE8  inner counter
+.inner_loop:
+        move.w  (A0),D0                         ; $009DEA  compare primary keys
+        cmp.w   (A1),D0                         ; $009DEC
+        blt.s   .swap                           ; $009DEE  A0 < A1 → swap
+        bgt.s   .no_swap                        ; $009DF0  A0 > A1 → keep
+        movea.w $0002(A0),A2                    ; $009DF2  tie → compare positions
+        movea.w $0002(A1),A3                    ; $009DF6
+        move.w  $001E(A2),D0                    ; $009DFA  direction field
+        addi.w  #$2000,D0                       ; $009DFE  rotate by $2000
+        rol.w   #3,D0                           ; $009E02  extract quadrant (0-3)
+        andi.w  #$0006,D0                       ; $009E04  mask to 0,2,4,6
+        jmp     $009E0C(PC,D0.W)                ; $009E08  dispatch
+        bra.s   .cmp_y_asc                      ; $009E0C  Q0: Y ascending
+        bra.s   .cmp_x_desc                     ; $009E0E  Q1: X descending
+        bra.s   .cmp_y_desc                     ; $009E10  Q2: Y descending
+        bra.s   .cmp_x_asc                      ; $009E12  Q3: X ascending
+.cmp_y_asc:
+        move.w  $0034(A2),D0                    ; $009E14
+        cmp.w   $0034(A3),D0                    ; $009E18
+        blt.s   .swap                           ; $009E1C
+        bra.s   .no_swap                        ; $009E1E
+.cmp_x_desc:
+        move.w  $0030(A2),D0                    ; $009E20
+        cmp.w   $0030(A3),D0                    ; $009E24
+        bgt.s   .swap                           ; $009E28
+        bra.s   .no_swap                        ; $009E2A
+.cmp_y_desc:
+        move.w  $0034(A2),D0                    ; $009E2C
+        cmp.w   $0034(A3),D0                    ; $009E30
+        bgt.s   .swap                           ; $009E34
+        bra.s   .no_swap                        ; $009E36
+.cmp_x_asc:
+        move.w  $0030(A2),D0                    ; $009E38
+        cmp.w   $0030(A3),D0                    ; $009E3C
+        bgt.s   .no_swap                        ; $009E40
+.swap:
+        move.l  (A0),D0                         ; $009E42  exchange entries
+        move.l  (A1),(A0)                       ; $009E44
+        move.l  D0,(A1)                         ; $009E46
+.no_swap:
+        lea     $0004(A1),A1                    ; $009E48  advance inner pointer
+        dbra    D2,.inner_loop                  ; $009E4C
+        lea     $0004(A0),A0                    ; $009E50  advance outer pointer
+        dbra    D1,.outer_loop                  ; $009E54
+        rts                                     ; $009E58

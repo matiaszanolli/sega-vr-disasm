@@ -54,9 +54,14 @@ object_table_sprite_param_update_impl:
         TST.B  $00E4(A0)                        ; $00372E
         BNE.S  .set_invisible                   ; $003732
 .lookup_sprite:
+        ifd     VR60_LOOK
+        jsr     look_car_model+$00880000
+        nop
+        else
         CMPI.W  #$0001,D0                       ; $003734
         BEQ.S  .compute_positions               ; $003738
         MOVEQ   #$00,D6                         ; $00373A
+        endif
 .compute_positions:
         LSL.W   #2,D0                           ; D0 *= 4 (sprite type → longword index)
         ADD.W  $00C2(A0),D0                     ; $003740

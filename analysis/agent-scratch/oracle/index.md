@@ -425,6 +425,49 @@ FPS Threshold Model (revised March 12):
   S-1 LOD culling: DEAD END (entity descriptors unused during racing, 4 profiling tests)
 ```
 
+## swap30 interpolated motion (2026-12-30)
+
+See [1P measurements](../../../VR60_ROADMAP.md#interpolated-1p-motion-2026-12-30).
+ROM `3f82a53e…` samples complete ticks at 2/3-tick spacing. Independent
+capture at $54, camera XYZ at $FF6116, angles modulo $2000 and opponent
+XYZ/yaw at $FF6218 + n*$3C. The common moving window showed 30.00,
+30.00 and 29.92 3D changes/s. Run `tools/libretro-profiling/verify_swap30.py`
+with Python 3 for the cold-boot regression.
+
+## Pre-fix swap30 review (2026-12-30)
+
+See [Swap30 review](../../../VR60_ROADMAP.md#swap30-review-2026-12-30).
+ROM `296e9d20…` shows 29.97 swaps/s and 20.01 measured 3D changes/s in a moving
+cold-boot window. No interpolation stores assembled at $01CAE0–$01CB95. V-INT $54
+saves only after a successful swap. The following describes the earlier intent.
+
+## Historical swap30 design (2026-12-28)
+
+`disasm/modules/68k/optimization/swap_30.asm` — V-INT-owned picture scheduler that produces
+30 pictures/sec while the 68000 game logic stays at its original 20 Hz cadence (one logic step
+per three vertical blanks).
+
+**Mechanism:**
+- V-INT $54 (`s30_vint54`) runs after every state 8 (every 3rd V-blank). Saves `$FF6000` →
+  `S30_COPY` ($FF7000-$FF79FF), sets `S30_REAL` = 1.
+- V-INT $10 (`s30_vint10`) runs after states 0 and 4. When 2+ V-blanks since last send,
+  interpolates between `S30_COPY` and `$FF6000`, sends from `S30_COPY`. When `S30_REAL` is
+  clear, sends from live block directly.
+- Result: 30 pictures/sec (one every 2 V-blanks), logic stays at 20 Hz.
+
+**Fields interpolated:** camera params `$FF6104-$FF6120/$FF6130-$FF6158`, display object
+transform fields (+$02,+$04,+$06,+$08,+$0A,+$0C,+$1C,+$30 per object at `$FF6218`), speed
+scale `$FF674C`, display offsets `$FF689A/$FF68CA/$FF68DC/$FF68DE`.
+
+**Fields copied from live (not interpolated):** visibility flags (+$00,+$14,+$28 per object),
+sprite pointers (+$10), visible count `$FF610E`.
+
+**Verified:** All three builds succeed (`make all`, `make swap30-rom`, `make look-rom`).
+Stock ROM hash unchanged `4edf8222…`. Swap30 ROM `6b2ddb51…`. V-INT $10 hook verified at
+`$0089C98C`, V-INT $54 → `vint_unified_60fps` at `$0089C392`. `s30_vint54` branch condition
+verified as `beq.s`. ROM runs without crash; `$C87E` cycles normally. SH2 COMM behavior matches
+pre-interpolation swap30 ROM (SH2 crash at `06001e7d` is pre-existing, unrelated to swap30).
+
 ### March 2026 Codebase Consolidation
 
 ```

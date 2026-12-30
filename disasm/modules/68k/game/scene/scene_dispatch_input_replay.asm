@@ -20,20 +20,14 @@
 ;   $C971: direction_bits (from replay: bits masked $5C)
 ;   $C973: button_bits (from replay: bits masked $03)
 ; Calls:
-;   POLL_CONTROLLERS ($0088179E): controller_poll
-;   SCENE_HANDLER_6DF0 ($00886DF0): external call
-;   SCENE_HANDLER ($008824CA): scene handler
 ;   $00B684: object_update (JSR PC-relative)
 ;   $00B6DA: sprite_update (JSR PC-relative)
 ;   $00C070: scene_logic (JSR PC-relative)
 ;   $00C662: frame_finalize (JMP PC-relative)
 ; ============================================================================
 
-; External routine addresses (remapped ROM $0088xxxx)
-SCENE_HANDLER_6DF0 equ   $00886DF0  ; external call
-
 scene_dispatch_input_replay:
-        jsr     POLL_CONTROLLERS                  ; external call
+        jsr     $0088179E                       ; external call
         addq.w  #1,($FFFFC080).w                ; increment frame_counter
         addq.w  #1,($FFFFC8AA).w                ; increment scene_state
         move.l  #$FFFF0000,($FFFFC970).w        ; init anim_state
@@ -47,8 +41,8 @@ scene_dispatch_input_replay:
         move.b  d1,($FFFFC973).w                ; store button_bits
         move.w  a0,($FFFFC8C0).w                ; update replay_buffer_ptr
 ; --- scene logic calls ---
-        jsr     SCENE_HANDLER_6DF0                ; external call
-        jsr     SCENE_HANDLER                     ; external call
+        jsr     $00886DF0                       ; external call
+        jsr     $008824CA                       ; external call
         addq.b  #1,($FFFFC886).w                ; increment sub_frame
         addq.b  #4,($FFFFC8C4).w                ; advance frame_counter_b by 4
         move.w  #$0044,$00FF0008                ; set SH2 command

@@ -48,11 +48,7 @@
 ;   COMM1_LO: SH2 ready handshake (bit 0)
 ; ROM tables:
 ;   $008BB1C4: road_geometry_table (longword ptrs, indexed by race_state)
-; External routine addresses (remapped ROM $0088xxxx)
-VBLANK_WAIT    equ   $00884998  ; vblank_wait
-INIT_32X_A     equ   $0088204A  ; 32X init routine A
-INIT_32X_B     equ   $008820C6  ; 32X init routine B
-; SOUND_CMD_DISPATCH ($00882080) — defined globally in palette_scene_dispatch.asm
+; ============================================================================
 
 scene_init_orch:
         lea     ($FFFF9000).w,A0                    ; $00C200  object_base
@@ -78,18 +74,18 @@ scene_init_orch:
         ori.b   #$01,MARS_VDP_MODE+1            ; $00C254  set bit 0 (240-line)
         move.w  #$8083,MARS_SYS_INTCTL          ; $00C25C  enable H/V/CMD interrupts
 ; --- 32X init ---
-        jsr     INIT_32X_A                        ; $00C264
-        jsr     INIT_32X_B                        ; $00C26A
+        jsr     $0088204A                       ; $00C264
+        jsr     $008820C6                       ; $00C26A
 ; --- setup VDP config ---
         bset    #6,($FFFFC875).w                    ; $00C270  vdp_config: set bit 6
         move.w  ($FFFFC874).w,(A5)                  ; $00C276  vdp_state → (A5)
-        jsr     VBLANK_WAIT                       ; $00C27A  vblank_wait
+        jsr     $00884998                       ; $00C27A  vblank_wait
 ; --- frame delay loop ($0080 = 128 frames) ---
         move.w  #$0080,($FFFFA000).w                ; $00C280  frame_delay_counter
         move.b  #$C5,($FFFFC8A4).w                  ; $00C286  sound_trigger = $C5
 .frame_loop:
-        jsr     SOUND_CMD_DISPATCH                ; $00C28C  frame_sync
-        jsr     VBLANK_WAIT                       ; $00C292  vblank_wait
+        jsr     $00882080                       ; $00C28C  frame_sync
+        jsr     $00884998                       ; $00C292  vblank_wait
         subq.w  #1,($FFFFA000).w                    ; $00C298  decrement counter
         bne.s   .frame_loop                     ; $00C29C
 ; --- load road geometry from ROM table ---
@@ -108,8 +104,8 @@ scene_init_orch:
 ; --- final setup ---
         move.w  #$0102,($FFFFC8A8).w                ; $00C2D2  scene_dispatch_param
         move.b  #$9C,($FFFFC8A5).w                  ; $00C2D8  sound_param = $9C
-        jsr     SOUND_CMD_DISPATCH                ; $00C2DE  frame_sync
-        jsr     VBLANK_WAIT                       ; $00C2E4  vblank_wait
+        jsr     $00882080                       ; $00C2DE  frame_sync
+        jsr     $00884998                       ; $00C2E4  vblank_wait
 ; --- set return address + clear stack ---
         move.l  #$0088C30A,$00FF0002            ; $00C2EA  return addr
         move.l  #$00000000,$00FF5FF8            ; $00C2F4  clear stack[0]

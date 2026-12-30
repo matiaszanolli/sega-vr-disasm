@@ -23,9 +23,9 @@
 ; Calls:
 ;   $00E52C: dma_transfer
 ;   $010796: cursor_render
-;   POLL_CONTROLLERS ($0088179E): controller_poll
+;   $0088179E: controller_poll
 ;   $01084C: input_handler
-;   SH2_COMPLETION_CHECK ($0088FB36): SH2 transition check
+;   $0088FB36: SH2 transition check
 ; ============================================================================
 
 name_entry_character_input_0103c4:
@@ -33,7 +33,7 @@ name_entry_character_input_0103c4:
         jsr     MemoryInit(pc)          ; $4EBA $E164
         movea.l ($FFFFA01C).w,A0                ; $0103CA  A0 = P2 name buffer
         bsr.w   name_entry_cursor_render; $6100 $03C6
-        jsr     POLL_CONTROLLERS                  ; $0103D2  poll controllers
+        jsr     $0088179E                       ; $0103D2  poll controllers
         cmpi.w  #$0001,($FFFFA036).w            ; $0103D8  confirm state = 1?
         beq.w   .confirm_check                  ; $0103DE  yes → check SH2
         move.w  ($FFFFC86C).w,D1                ; $0103E2  D1 = controller data
@@ -79,7 +79,7 @@ name_entry_character_input_0103c4:
 .no_action_btn:
         bsr.w   name_entry_input_handler; $6100 $03CC
 .confirm_check:
-        jsr     SH2_COMPLETION_CHECK              ; $010482  SH2 transition check
+        jsr     $0088FB36                       ; $010482  SH2 transition check
         btst    #6,($FFFFC80E).w                ; $010488  display busy?
         bne.s   .update_display                 ; $01048E  yes → skip clear
         clr.w   ($FFFFA036).w                   ; $010490  clear confirm state

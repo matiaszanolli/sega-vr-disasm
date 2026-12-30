@@ -129,14 +129,14 @@ sh2_scene_object_update_with_lookup_tables:
         MOVEA.L #$04004C68,A1                   ; $00EDE0 ; frame buffer dst
         MOVE.W  #$0070,D0                       ; $00EDE6 ; width = 112
         MOVE.W  #$0010,D1                       ; $00EDEA ; height = 16
-        DC.W    $4EBA,$F56A         ; JSR     $00E35A(PC); $00EDEE ; sh2_send_cmd - tile data (0603D100 → 04004C68)
+        DC.W    $4EBA,$F56A         ; JSR     $00E35A(PC); $00EDEE ; sh2_send_cmd
 .loc_0134:
         TST.B  COMM0_HI                        ; $00EDF2 ; SH2 busy?
         BNE.S  .loc_0134                        ; $00EDF8
         bsr.w   table_dual_dispatch     ; $6100 $0136 ; dual table handler
-; --- Send geometry data block (separate call - different width than tile data) ---
+; send geometry data block
         MOVEA.L #$0603D800,A0                   ; $00EDFE ; geometry src
-        MOVEA.L #$04005428,A1                   ; $00EE04 ; dest in VRAM (contiguous with tile dest)
+        MOVEA.L #$0401985C,A1                   ; $00EE04 ; dest in VRAM
         MOVE.W  #$0088,D0                       ; $00EE0A ; width = 136
         MOVE.W  #$0010,D1                       ; $00EE0E ; height = 16
         DC.W    $4EBA,$F546         ; JSR     $00E35A(PC); $00EE12 ; sh2_send_cmd

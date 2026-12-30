@@ -21,20 +21,19 @@ sh2_object_and_sprite_update_orch:
         jsr     MemoryInit(pc)          ; $4EBA $0858
         jsr     object_update(pc)       ; $4EBA $D9AC
         jsr     animated_seq_player+10(pc); $4EBA $D9FE
-; --- Send 3D geometry + sprite data to SH2 (batched) ---
-; Geometry: SDRAM $06037000 → framebuffer $24018010, 288×48
-; Sprite:   SDRAM $0603A600 → framebuffer $2401B010, 288×24
-; Both are contiguous in SDRAM (sprite starts at $0603A600 = geometry + 288×48)
-; and contiguous in framebuffer ($24018010 + 288×48 = $2401B010).
-; Single DMA call copies both blocks in one COMM handshake.
+; --- Send 3D geometry to SH2 ---
 .wait_comm_ready:
         TST.B  COMM0_HI                        ; $00DCDE ; SH2 busy?
         BNE.S  .wait_comm_ready                 ; $00DCE4
         MOVEA.L #$06037000,A0                   ; $00DCE6 ; 3D geo src (SDRAM)
         MOVEA.L #$24018010,A1                   ; $00DCEC ; frame buf dst
-        MOVE.W  #$0120,D0                       ; $00DCF2 ; width = 288
-        MOVE.W  #$0048,D1                       ; $00DCF6 ; height = 72 (geo 48 + sprite 24)
-        DC.W    $6100,$065E         ; BSR.W  $00E35A; $00DCFA ; sh2_send_cmd
+        MOVE.W  #$00120,D0                       ; $00DCF2 ; width = 288
+        MOVE.W  #$0030,D1                       ; $00DCF6 ; height = 48
+        ifd     VR60_MEAS_NO_GEOM
+        BRA.S   .send_sprite_data               ; skip geometry copy
+        else
+        DC.W    $6100,$065E         ; BSR.W  $00E35A; $00DCFA ; sh2_send_cmd - batched geom+sprite
+        endif
 ; --- Send overlay tiles (5 panels, bit-masked) ---
         BTST    #7,(-600).W                     ; $00DCFE ; overlays disabled?
         BNE.W  .send_sprite_data                ; $00DD04 ; skip overlays
@@ -42,6 +41,9 @@ sh2_object_and_sprite_update_orch:
         MOVEQ   #$00,D3                         ; $00DD0E ; panel index
         MOVE.W  #$0004,D4                       ; $00DD10 ; 5 panels (0-4)
 .overlay_loop:
+        ifd     VR60_MEAS_NO_OVERLAY
+        BRA.S   .send_sprite_data               ; skip all overlays
+        else
         BTST    D3,(-4345).W                    ; $00DD14 ; panel enabled?
         BEQ.S  .next_overlay                    ; $00DD18 ; skip disabled
         LEA     $0088DEB6,A1                    ; $00DD1A ; overlay addr table
@@ -52,15 +54,23 @@ sh2_object_and_sprite_update_orch:
         MOVE.W  #$0010,D0                       ; $00DD2A ; width = 16
         MOVE.W  #$0010,D1                       ; $00DD2E ; height = 16
         DC.W    $6100,$0626         ; BSR.W  $00E35A; $00DD32 ; sh2_send_cmd
+        endif
 .next_overlay:
         ADDQ.W  #1,D3                           ; $00DD36 ; next panel
         DBRA    D4,.overlay_loop                ; $00DD38
 ; --- Send sprite data block ---
-; NOTE: Sprite data is now batched with geometry data above (single sh2_send_cmd).
-; Sprite data in SDRAM $0603A600 (immediately after geometry at $06037000+288×48)
-; Sprite dest: $2401B010 (immediately after geometry dest $24018010+288×48)
-        .send_sprite_data:
+.send_sprite_data:
+        ifd     VR60_MEAS_NO_SPRITE
+        BRA.W   .text_overlay_1                 ; skip sprite data copy
+        else
+        MOVEA.L #$0603B600,A0                   ; $00DD3C ; sprite src (SDRAM)
+        MOVEA.L #$24014010,A1                   ; $00DD42 ; sprite dst
+        MOVE.W  #$0120,D0                       ; $00DD48 ; width = 288
+        MOVE.W  #$0018,D1                       ; $00DD4C ; height = 24
+        DC.W    $6100,$0608         ; BSR.W  $00E35A; $00DD50 ; sh2_send_cmd
+        endif
 ; --- Text overlay 1: compute address from palette index ---
+.text_overlay_1:
 ; Address = base + (cam_idx * 16 * 4 + cam_idx * 16) * 2
 ; This is cam_idx * 80 (multiply via shifts+adds)
         LEA     $24034850,A1                    ; $00DD54 ; SH2 text dest
@@ -84,11 +94,13 @@ sh2_object_and_sprite_update_orch:
 .use_text_addr:
         jsr     ByteProcessLoop(pc)     ; $4EBA $06D8 ; render text 1
 ; --- Text overlay 2: second text block with different base ---
+        ifd     VR60_MEAS_NO_TEXT
+        BRA.W   .tile_update              ; skip both text overlays
+        else
         LEA     $240348E8,A1                    ; $00DD90 ; SH2 text dest 2
         LEA     (-1464).W,A2                    ; $00DD96 ; text data base 2
         MOVEQ   #$00,D0                         ; $00DD9A
         MOVE.B  (-335).W,D0                     ; $00DD9C ; palette slot A
-; multiply by 24: idx*8 + idx*16 = idx*24
         ADD.W   D0,D0                           ; $00DDA0 ; *2
         ADD.W   D0,D0                           ; $00DDA2 ; *4
         ADD.W   D0,D0                           ; $00DDA4 ; *8
@@ -97,7 +109,6 @@ sh2_object_and_sprite_update_orch:
         ADD.W   D1,D0                           ; $00DDAA ; *24 total
         ADD.W   D0,D0                           ; $00DDAC ; *48 (bytes)
         ADDA.L  D0,A2                           ; $00DDAE ; offset into table
-; add cam_idx sub-offset (*8 + 4)
         MOVEQ   #$00,D0                         ; $00DDB0
         MOVE.B  (-24551).W,D0                   ; $00DDB2 ; cam/palette index
         ADD.W   D0,D0                           ; $00DDB6 ; *2
@@ -110,6 +121,8 @@ sh2_object_and_sprite_update_orch:
         LEA     $0088DECA,A2                    ; $00DDCA ; use fixed addr
 .use_text_addr_2:
         jsr     ByteProcessLoop(pc)     ; $4EBA $0694 ; render text 2
+        endif
+.tile_update:
 ; --- Send tile update via SH2 cmd 27 ---
         MOVEQ   #$00,D0                         ; $00DDD4
         MOVE.B  (-24551).W,D0                   ; $00DDD6 ; cam index
@@ -126,7 +139,12 @@ sh2_object_and_sprite_update_orch:
 .wait_comm_ready_2:
         TST.B  COMM0_HI                        ; $00DDF8 ; SH2 busy?
         BNE.S  .wait_comm_ready_2               ; $00DDFE
+        ifd     VR60_MEAS_NO_TILE
+        BRA.W   .frame_timing             ; skip tile cmd 27
+        else
         bsr.w   sh2_cmd_27              ; $6100 $05B2 ; send tile cmd
+        endif
+.frame_timing:
 ; --- Frame timing + exit state machine ---
         MOVE.W  #$0018,$00FF0008                ; $00DE04 ; V-INT period = 24
         CMPI.W  #$0001,(-24532).W               ; $00DE0C ; fade state 1?

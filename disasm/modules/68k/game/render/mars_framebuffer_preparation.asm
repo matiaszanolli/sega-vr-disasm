@@ -15,8 +15,11 @@
 ; ============================================================================
 
 mars_framebuffer_preparation:
+        ifd     VR60_MEAS_NO_CLEAR
+        rts
+        endif
         lea     MARS_SYS_BASE,a4               ; MARS register base
-        bsr.s   vdp_fill_framebuffer+6          ; fill draw buffer at current FS (once per frame)
+        bsr.s   vdp_fill_framebuffer+6          ; fill first buffer
         jsr     vdp_fill_line_table_flat+8(pc); $4EBA $008C
         jsr     gfx_32x_framebuffer_palette_fill(pc); $4EBA $00C2
         moveq   #$01,d0                         ; buffer 1 select
@@ -27,6 +30,8 @@ mars_framebuffer_preparation:
         moveq   #$01,d2                         ; buffer 1 second
 .write_fb:
         move.b  d0,$008B(a4)                   ; toggle FS
+        bsr.s   vdp_fill_framebuffer+6          ; fill second buffer
+        bsr.s   vdp_fill_line_table_flat+8      ; clear its line table
         jsr     gfx_32x_framebuffer_palette_fill(pc); $4EBA $00A6
         move.b  d2,$008B(a4)                   ; restore FS
         rts

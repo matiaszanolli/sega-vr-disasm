@@ -117,9 +117,19 @@
         assert  *<=$01E200,"M2 hook must fit before file $01E200"
         endif
 
+; --- Three pictures per two updates (opt-in: make swap30-rom) ---
+        ifd     VR60_SWAP30
+        include "modules/68k/optimization/swap_30.asm"
+        endif
+
 ; --- On-screen picture-rate meter (opt-in: make fps-rom) ---
         ifd     VR60_FPS
         include "modules/68k/optimization/fps_meter.asm"
+        endif
+
+; --- Reduced 1P race picture (opt-in: make look-rom) ---
+        ifd     VR60_LOOK
+        include "modules/68k/optimization/look_1p.asm"
         endif
 
         dcb.b   ($01E200-*),$FF

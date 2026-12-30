@@ -27,17 +27,12 @@
 ;   $00884856: SH2 init C
 ; ============================================================================
 
-; External SH2 routine addresses (remapped ROM $0088xxxx)
-SH2_INIT_A  equ     $00884842  ; SH2 init A
-SH2_INIT_B  equ     $00884846  ; SH2 init B
-SH2_INIT_C  equ     $00884856  ; SH2 init C
-
 scene_init:
         moveq   #$00,D1                         ; $00CE76  D1 = 0 (used for clearing)
         lea     ($FFFFA800).w,A1                 ; $00CE78  A1 → work buffer
-        jsr     SH2_INIT_A                       ; $00CE7C  SH2 init A
-        jsr     SH2_INIT_B                       ; $00CE82  SH2 init B
-        jsr     SH2_INIT_C                       ; $00CE88  SH2 init C
+        jsr     $00884842                        ; $00CE7C  SH2 init A
+        jsr     $00884846                        ; $00CE82  SH2 init B
+        jsr     $00884856                        ; $00CE88  SH2 init C
         move.b  D1,($FFFFC81D).w                 ; $00CE8E  clear display flag A
         move.b  D1,($FFFFC81F).w                 ; $00CE92  clear display flag B
         move.b  D1,($FFFFC820).w                 ; $00CE96  clear display flag C

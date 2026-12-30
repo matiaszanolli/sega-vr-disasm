@@ -2,23 +2,6 @@
 ; Branch targets: 151
 ; Labels: 126
 ; Format: DC.W with decoded mnemonics as comments
-; External routine addresses (remapped ROM $0088xxxx)
-ROUTINE_14BE   equ   $008814BE  ; sound driver routine
-ROUTINE_15EA   equ   $008815EA  ; sound driver routine
-ROUTINE_155E   equ   $0088155E  ; sound driver routine
-ROUTINE_48CA   equ   $008848CA  ; sound hardware routine
-ROUTINE_48CE   equ   $008848CE  ; sound hardware routine
-ROUTINE_48D2   equ   $008848D2  ; sound hardware routine
-ROUTINE_485E   equ   $0088485E  ; sound routine
-; NAMETABLE_INIT_A ($0088483E) — defined globally
-; SH2_INIT_A ($00884842) — defined globally
-; PALETTE_INIT ($008848B8) — defined globally
-; INIT_32X_B ($008826C8) — defined globally
-; SH2_SCENE_INIT ($008849AA) — defined globally
-; VBLANK_WAIT ($00884998) — defined globally
-; INIT_32X_A ($0088204A) — defined globally
-; SOUND_CMD_DISPATCH ($00882080) — defined globally
-; POLL_CONTROLLERS ($0088179E) — defined globally
 
         org     $00D1D4
 
@@ -42,7 +25,7 @@ loc_00D208:
         move.w  ($FFFFC874).w,(a5)      ; $3AB8 $C874
         move.w  #$0000,$00A11100        ; $33FC $0000 $00A1 $1100
         moveq   #$07,d0                 ; $7007
-        jsr     ROUTINE_14BE               ; $4EB9 $0088 $14BE
+        jsr     $008814BE               ; $4EB9 $0088 $14BE
         move.w  #$0100,$00A11100        ; $33FC $0100 $00A1 $1100
 loc_00D230:
         btst    #0,$00A11100            ; $0839 $0000 $00A1 $1100
@@ -61,7 +44,7 @@ loc_00D230:
         move.w  ($FFFFC8A0).w,d0        ; $3038 $C8A0
         lea     scene_init_vdp_dma_setup_track_param_load(pc),a0; $41FA $0188
         move.l  (a0,d0.w),d0            ; $2030 $0000
-        jsr     ROUTINE_15EA               ; $4EB9 $0088 $15EA
+        jsr     $008815EA               ; $4EB9 $0088 $15EA
         move.w  #$0100,$00A11100        ; $33FC $0100 $00A1 $1100
 loc_00D288:
         btst    #0,$00A11100            ; $0839 $0000 $00A1 $1100
@@ -81,7 +64,7 @@ loc_00D288:
         lsl.w   #2,d1                   ; $E549
         lea     scene_init_vdp_dma_setup_track_param_load+24(pc),a0; $41FA $0146
         move.l  (a0,d1.w),d1            ; $2230 $1000
-        jsr     ROUTINE_155E               ; $4EB9 $0088 $155E
+        jsr     $0088155E               ; $4EB9 $0088 $155E
         move.w  #$8B00,(a5)             ; $3ABC $8B00
         moveq   #$00,d0                 ; $7000
         moveq   #$F8,d1                 ; $72F8
@@ -91,13 +74,13 @@ loc_00D288:
         moveq   #$00,d1                 ; $7200
         lea     $00FF1400,a1            ; $43F9 $00FF $1400
         lea     $00FF1000,a2            ; $45F9 $00FF $1000
-        jsr     ROUTINE_48CA               ; $4EB9 $0088 $48CA
-        jsr     ROUTINE_48CE               ; $4EB9 $0088 $48CE
-        jsr     ROUTINE_48D2               ; $4EB9 $0088 $48D2
+        jsr     $008848CA               ; $4EB9 $0088 $48CA
+        jsr     $008848CE               ; $4EB9 $0088 $48CE
+        jsr     $008848D2               ; $4EB9 $0088 $48D2
         lea     $00FF1200,a1            ; $43F9 $00FF $1200
-        jsr     ROUTINE_48CA               ; $4EB9 $0088 $48CA
-        jsr     ROUTINE_48CE               ; $4EB9 $0088 $48CE
-        jsr     ROUTINE_48D2               ; $4EB9 $0088 $48D2
+        jsr     $008848CA               ; $4EB9 $0088 $48CA
+        jsr     $008848CE               ; $4EB9 $0088 $48CE
+        jsr     $008848D2               ; $4EB9 $0088 $48D2
         move.w  #$8B03,(a5)             ; $3ABC $8B03
         bsr.w   scene_init_vdp_dma_setup_track_param_load+62; $6100 $0112
 loc_00D32A:
@@ -123,7 +106,7 @@ loc_00D332:
         moveq   #$1B,d7                 ; $7E1B
         lea     $00FF1A50,a1            ; $43F9 $00FF $1A50
 loc_00D388:
-        jsr     ROUTINE_485E               ; $4EB9 $0088 $485E
+        jsr     $0088485E               ; $4EB9 $0088 $485E
         adda.l  d2,a1                   ; $D3C2
         DC.W    $51CF,$FFF6         ; $00D390 DBRA    D7,loc_00D388
         move.w  #$0100,$00A11100        ; $33FC $0100 $00A1 $1100
@@ -168,8 +151,8 @@ loc_00D3DA:
 loc_00D43A:
         lea     ($FFFF8000).w,a1        ; $43F8 $8000
         moveq   #$00,d1                 ; $7200
-        jsr     NAMETABLE_INIT_A               ; $4EB9 $0088 $483E
-        jmp     SH2_INIT_A               ; $4EF9 $0088 $4842
+        jsr     $0088483E               ; $4EB9 $0088 $483E
+        jmp     $00884842               ; $4EF9 $0088 $4842
         DC.W    $050A               ; $00D44C BTST    D2,A2
         btst    d7,(a4)                 ; $0F14
         moveq   #$00,d0                 ; $7000
@@ -210,9 +193,9 @@ loc_00D4CA:
         move.w  ($FFFFC874).w,(a5)      ; $3AB8 $C874
         move.w  #$0083,$00A15100        ; $33FC $0083 $00A1 $5100
         andi.b  #$FC,$00A15181          ; $0239 $00FC $00A1 $5181
-        jsr     INIT_32X_B               ; $4EB9 $0088 $26C8
+        jsr     $008826C8               ; $4EB9 $0088 $26C8
         move.l  #$000A0907,d0           ; $203C $000A $0907
-        jsr     ROUTINE_14BE               ; $4EB9 $0088 $14BE
+        jsr     $008814BE               ; $4EB9 $0088 $14BE
         move.b  #$01,($FFFFC80D).w      ; $11FC $0001 $C80D
         lea     $0088D832,a0            ; $41F9 $0088 $D832
         lea     $00FF2000,a1            ; $43F9 $00FF $2000
@@ -240,14 +223,14 @@ loc_00D53E:
 loc_00D54E:
         move.l  d0,(a6)                 ; $2C80
         DC.W    $51C9,$FFFC         ; $00D550 DBRA    D1,loc_00D54E
-        jsr     SH2_SCENE_INIT               ; $4EB9 $0088 $49AA
+        jsr     $008849AA               ; $4EB9 $0088 $49AA
         clr.w    ($FFFFC880).w          ; $4278 $C880
         clr.w    ($FFFFC882).w          ; $4278 $C882
         clr.w    ($FFFF8000).w          ; $4278 $8000
         clr.w    ($FFFF8002).w          ; $4278 $8002
         clr.w    ($FFFFA012).w          ; $4278 $A012
         clr.b    ($FFFFA018).w          ; $4238 $A018
-        jsr     SH2_SCENE_INIT               ; $4EB9 $0088 $49AA
+        jsr     $008849AA               ; $4EB9 $0088 $49AA
         move.l  #$008BB4FC,($FFFFC96C).w; $21FC $008B $B4FC $C96C
         move.b  #$01,($FFFFC809).w      ; $11FC $0001 $C809
         move.b  #$01,($FFFFC80A).w      ; $11FC $0001 $C80A
@@ -287,7 +270,7 @@ loc_00D60C:
         tst.b    ($FFFFA024).w          ; $4A38 $A024
         DC.W    $6600,$004E         ; $00D620 BNE.W  loc_00D670
         lea     $000E8A00,a0            ; $41F9 $000E $8A00
-        movea.l #$0603A600,a1           ; $227C $0603 $A600
+        movea.l #$0603A600,a1           ; $227C $0603 $B600
         DC.W    $6100,$0CE4         ; $00D630 BSR.W  $00E316
         lea     $000EB980,a0            ; $41F9 $000E $B980
         movea.l #$0603DA00,a1           ; $227C $0603 $DA00
@@ -304,7 +287,7 @@ loc_00D60C:
         DC.W    $6000,$0068         ; $00D66C BRA.W  loc_00D6D6
 loc_00D670:
         lea     $000E8E10,a0            ; $41F9 $000E $8E10
-        movea.l #$0603A600,a1           ; $227C $0603 $A600
+        movea.l #$0603A600,a1           ; $227C $0603 $B600
         DC.W    $6100,$0C98         ; $00D67C BSR.W  $00E316
         lea     $000E8FB0,a0            ; $41F9 $000E $8FB0
         movea.l #$0603DA00,a1           ; $227C $0603 $DA00
@@ -338,14 +321,14 @@ loc_00D6E6:
 loc_00D6F0:
         addq.l  #4,d1                   ; $5881
         move.l  d1,($FFFFA028).w        ; $21C1 $A028
-        jsr     INIT_32X_A               ; $4EB9 $0088 $204A
+        jsr     $0088204A               ; $4EB9 $0088 $204A
         andi.b  #$FC,$00A15181          ; $0239 $00FC $00A1 $5181
         ori.b  #$01,$00A15181           ; $0039 $0001 $00A1 $5181
         move.w  #$8083,$00A15100        ; $33FC $8083 $00A1 $5100
         bset    #6,($FFFFC875).w        ; $08F8 $0006 $C875
         move.w  ($FFFFC874).w,(a5)      ; $3AB8 $C874
         move.w  #$0020,$00FF0008        ; $33FC $0020 $00FF $0008
-        jsr     VBLANK_WAIT               ; $4EB9 $0088 $4998
+        jsr     $00884998               ; $4EB9 $0088 $4998
         move.w  #$0000,($FFFFC87E).w    ; $31FC $0000 $C87E
         move.l  #$0088D864,$00FF0002    ; $23FC $0088 $D864 $00FF $0002
         tst.b    ($FFFFA024).w          ; $4A38 $A024
@@ -454,7 +437,7 @@ loc_00D858:
         DC.W    $0088,$DCD0,$0088   ; $00D87C ORI.L  #$DCD00088,A0
         adda.l  $0088(a4),a7            ; $DFEC $0088
         lsr.b   #8,d4                   ; $E00C
-        jsr     SOUND_CMD_DISPATCH               ; $4EB9 $0088 $2080
+        jsr     $00882080               ; $4EB9 $0088 $2080
         move.w  ($FFFFC87E).w,d0        ; $3038 $C87E
         DC.W    $227B,$0004         ; $00D892 MOVEA.L $04(PC,D0.W),A1
         jmp     (a1)                    ; $4ED1
@@ -529,7 +512,7 @@ loc_00D99C:
         addi.l  #$00000080,d0           ; $0680 $0000 $0080
         andi.l  #$0000FFFF,d0           ; $0280 $0000 $FFFF
         move.l  d0,($FFFFA014).w        ; $21C0 $A014
-        jsr     POLL_CONTROLLERS               ; $4EB9 $0088 $179E
+        jsr     $0088179E               ; $4EB9 $0088 $179E
         tst.w    ($FFFFA02C).w          ; $4A78 $A02C
         DC.W    $6600,$00B6         ; $00D9CA BNE.W  loc_00DA82
         clr.w    d0                     ; $4240
@@ -805,8 +788,8 @@ loc_00DD36:
         addq.w  #1,d3                   ; $5243
         DC.W    $51CC,$FFDA         ; $00DD38 DBRA    D4,loc_00DD14
 loc_00DD3C:
-        movea.l #$0603A600,a0           ; $207C $0603 $A600
-        movea.l #$2401B010,a1           ; $227C $2401 $B010
+        movea.l #$0603A600,a0           ; $207C $0603 $B600
+        movea.l #$2401B010,a1           ; $227C $2401 $4010
         move.w  #$0120,d0               ; $303C $0120
         move.w  #$0018,d1               ; $323C $0018
         DC.W    $6100,$0608         ; $00DD50 BSR.W  $00E35A
@@ -933,11 +916,11 @@ loc_00DEE0:
         tst.b    $00A15120              ; $4A39 $00A1 $5120
         DC.W    $66F8               ; $00DEE6 BNE.S  loc_00DEE0
         movea.l #$06037000,a0           ; $207C $0603 $7000
-        movea.l #$2401B010,a1           ; $227C $2401 $B010
+        movea.l #$2401B010,a1           ; $227C $2401 $4010
         move.w  #$0120,d0               ; $303C $0120
         move.w  #$0030,d1               ; $323C $0030
         DC.W    $6100,$045C         ; $00DEFC BSR.W  $00E35A
-        movea.l #$0603A600,a0           ; $207C $0603 $A600
+        movea.l #$0603A600,a0           ; $207C $0603 $B600
         movea.l #$2401C010,a1           ; $227C $2401 $C010
         move.w  #$0120,d0               ; $303C $0120
         move.w  #$0010,d1               ; $323C $0010

@@ -51,9 +51,6 @@
 ;   +$B2: base_position_copy (longword)
 ; ============================================================================
 
-; External routine addresses (remapped ROM $0088xxxx)
-SEGMENT_COPY_TO_BUFFER equ   $00884922  ; segment_copy_to_buffer
-
 scene_camera_init:
 ; --- first entry: copy segment data to $C08C ---
         lea     $008997EC,A1                    ; $00CC74  camera_segment_rom_table
@@ -76,7 +73,7 @@ scene_camera_init:
         mulu    #$0014,D0                       ; $00CCC6  stride = 20 bytes
         adda.l  D0,A1                           ; $00CCCA  A1 = track entry
         lea     ($FFFFC700).w,A2                    ; $00CCCC  track_data_buffer
-        jsr     SEGMENT_COPY_TO_BUFFER             ; $00CCD0  segment_copy_to_buffer
+        jsr     $00884922                       ; $00CCD0  segment_copy_to_buffer
 ; --- copy base position to object ---
         move.l  (A1),$0018(A0)                  ; $00CCD6  base_position
         move.l  (A1),$00B2(A0)                  ; $00CCDA  base_position_copy
@@ -89,7 +86,7 @@ scene_camera_init:
         lea     $009305D6,A1                    ; $00CCF0  road_data_table
         movea.l $00(A1,D0.W),A1                 ; $00CCF6  road data ptr
         lea     ($FFFFC8E4).w,A2                    ; $00CCFA  road_data_buffer
-        jsr     SEGMENT_COPY_TO_BUFFER             ; $00CCFE  segment_copy_to_buffer
+        jsr     $00884922                       ; $00CCFE  segment_copy_to_buffer
 ; --- set camera animation params ---
         move.w  #$0001,$002A(A0)                ; $00CD04  repeat_count = 1
         move.w  #$0001,$00A6(A0)                ; $00CD0A  zoom_step = 1

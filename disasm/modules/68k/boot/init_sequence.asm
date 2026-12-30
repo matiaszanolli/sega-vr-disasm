@@ -3,19 +3,6 @@
 ; Labels: 162
 ; Format: DC.W with decoded mnemonics as comments
 
-; External routine addresses (remapped ROM $0088xxxx/$0089xxxx)
-INIT_C85C     equ   $0088C85C  ; boot init routine
-INIT_0FBE     equ   $00880FBE  ; boot init routine
-INIT_C7E8     equ   $0088C7E8  ; boot init routine
-; GAME_INIT_CHAIN_A ($0088266C) — defined globally in system_init_orch.asm
-; INIT_32X_B ($008826C8) — defined globally
-; FM_WRITE ($008814BE) — defined globally in adapter_init.asm
-; ROUTINE_155E ($0088155E) — defined globally in z80_commands.asm
-OBJECT_UPDATE equ   $0088B684  ; object_update
-; VBLANK_WAIT ($00884998) — defined globally
-INIT_4262     equ   $00894262  ; boot init routine
-INIT_4CBC     equ   $00884CBC  ; boot init routine
-
         org     $000200
 
         jmp     $00880838               ; $4EF9 $0088 $0838
@@ -772,8 +759,8 @@ loc_000B94:
         jsr     sh2_frame_sync_wrapper(pc); $4EBA $1418
         jsr     system_init_orch(pc)    ; $4EBA $0142
         jsr     double_cond_guard(pc)   ; $4EBA $019A
-        jsr     INIT_C85C               ; $4EB9 $0088 $C85C
-        jsr     INIT_0FBE               ; $4EB9 $0088 $0FBE
+        jsr     $0088C85C               ; $4EB9 $0088 $C85C
+        jsr     $00880FBE               ; $4EB9 $0088 $0FBE
         move.l  #$00894262,$00FF0002    ; $23FC $0089 $4262 $00FF $0002
         jmp     $00FF0000               ; $4EF9 $00FF $0000
 loc_000C48:
@@ -852,7 +839,7 @@ loc_000D2C:
         sne      ($FFFFEF05).w          ; $56F8 $EF05
         btst    #6,d0                   ; $0800 $0006
         sne      ($FFFFEF06).w          ; $56F8 $EF06
-        jsr     INIT_C7E8               ; $4EB9 $0088 $C7E8
+        jsr     $0088C7E8               ; $4EB9 $0088 $C7E8
         jsr     controller_input_init(pc); $4EBA $0B84
         jsr     input_dispatch_table_and_controller_port_init+90(pc); $4EBA $09B4
         move.b  #$01,($FFFFFDA9).w      ; $11FC $0001 $FDA9
@@ -870,8 +857,8 @@ loc_000D84:
         jsr     vdp_dma_xfer_vram_clear+20(pc); $4EBA $02C2
         move.w  #$0083,$00A15100        ; $33FC $0083 $00A1 $5100
         andi.b  #$FC,$00A15181          ; $0239 $00FC $00A1 $5181
-        jsr     GAME_INIT_CHAIN_A               ; $4EB9 $0088 $266C
-        jsr     INIT_32X_B               ; $4EB9 $0088 $26C8
+        jsr     $0088266C               ; $4EB9 $0088 $266C
+        jsr     $008826C8               ; $4EB9 $0088 $26C8
         lea     $008BA020,a2            ; $45F9 $008B $A020
         jmp     $0088284C               ; $4EF9 $0088 $284C
 loc_000DB0:
@@ -890,9 +877,9 @@ loc_000DC4:
         rts                             ; $4E75
 loc_000DD2:
         moveq   #$04,d0                 ; $7004
-        jsr     FM_WRITE               ; $4EB9 $0088 $14BE
+        jsr     $008814BE               ; $4EB9 $0088 $14BE
         moveq   #$0A,d1                 ; $720A
-        jsr     ROUTINE_155E               ; $4EB9 $0088 $155E
+        jsr     $0088155E               ; $4EB9 $0088 $155E
         move.w  #$0100,$00A11100        ; $33FC $0100 $00A1 $1100
 loc_000DEA:
         btst    #0,$00A11100            ; $0839 $0000 $00A1 $1100
@@ -928,8 +915,8 @@ loc_000DEA:
         bset    #6,($FFFFC875).w        ; $08F8 $0006 $C875
         move.w  ($FFFFC874).w,(a5)      ; $3AB8 $C874
 loc_000E84:
-        jsr     OBJECT_UPDATE               ; $4EB9 $0088 $B684
-        jsr     VBLANK_WAIT               ; $4EB9 $0088 $4998
+        jsr     $0088B684               ; $4EB9 $0088 $B684
+        jsr     $00884998               ; $4EB9 $0088 $4998
         btst    #6,($FFFFC80E).w        ; $0838 $0006 $C80E
         DC.W    $66EC               ; $000E96 BNE.S  loc_000E84
         nop                             ; $4E71
@@ -1008,7 +995,7 @@ loc_000F6E:
         nop                             ; $4E71
         nop                             ; $4E71
 loc_000F92:
-        jsr     INIT_4262               ; $4EB9 $0089 $4262
+        jsr     $00894262               ; $4EB9 $0089 $4262
         move.w  #$0004,($FFFFC87A).w    ; $31FC $0004 $C87A
         move.w  #$2300,sr               ; $46FC $2300
 loc_000FA2:
@@ -1016,7 +1003,7 @@ loc_000FA2:
         DC.W    $66FA               ; $000FA6 BNE.S  loc_000FA2
         DC.W    $60E8               ; $000FA8 BRA.S  loc_000F92
 loc_000FAA:
-        jsr     INIT_4CBC               ; $4EB9 $0088 $4CBC
+        jsr     $00884CBC               ; $4EB9 $0088 $4CBC
         bset    #0,($FFFFC805).w        ; $08F8 $0000 $C805
 loc_000FB6:
         tst.b    ($FFFFC805).w          ; $4A38 $C805

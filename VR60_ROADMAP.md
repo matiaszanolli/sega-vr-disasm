@@ -19,7 +19,14 @@ Everything below this header supersedes the Phase 0–7 plan and the 2026-08-13 
 as the *plan of record*. Those sections and their evidence archives remain below and in
 `VR60_STATUS.md` as history; nothing already validated is retracted.
 
-## Current direction (2026-12-27)
+## Current direction (2026-12-30)
+
+The opt-in half-height renderer now produces interpolated motion on all three
+1P test tracks. See [the measured trial](#interpolated-1p-motion-2026-12-30).
+Next, reduce late pictures and measure simulation drift over long runs before
+targeting a one-refresh draw budget. Keep the ordinary build as the control.
+
+## Historical direction (2026-12-27)
 
 The 30 FPS gate failed for reorganising the existing work (below), and higher-frame-rate work
 remains paused. Next: measure what each visual feature costs to draw, in throwaway ROMs, to see
@@ -410,6 +417,119 @@ first user-visible win and the de-risking checkpoint for M4's spend.
 p95 at 2.21–3.19 frames; the clear-overlap prototype only reaches 2.21–3.19 and even the
 zero-overhead work-only floor is at/above 1.9 in `hw`/`hwc`. Per the gate rule, do not proceed
 to M4 or integrate `s1`; reduce per-picture work and stage serialization first.
+
+### Interpolated 1P motion (2026-12-30)
+
+Auditor approved the standalone swap30 trial. Clean build MD5
+`3f82a53e5e64034f29edf3162029fe8a`. Ordinary MD5 remains
+`4edf8222e0f78a272177bfe2383c2ded`. Earlier results below refer to other builds.
+
+The 68000 presents a tick behind simulation. V-INT $54 sends the previous
+completed endpoint if due, then captures every completed tick. V-INT $10
+samples at 1/3 or 2/3 according to state. Sampling every second refresh
+advances 2/3 tick per picture. The FIFO consumes a separate $A00-byte copy
+before the exact endpoint is restored. FS readback precedes the next render.
+The $10 vector now resolves from the label. The 20 Hz physics loop stays intact.
+
+Blend camera offsets and rotation, player XYZ and rotation, and XYZ and yaw of
+opponents visible at both endpoints. Use the shortest arc modulo $2000.
+The world position starts at $FF6116. Opponent records start at $FF6218
+with stride $3C. Model pointers, visibility, counts and track lists come from
+the completed picture. Pose RAM ends at $FF7B77. Keep VR60_HOOK_ROM off.
+
+PicoDrive emu/mid, nominal 60 Hz. Same VR60-011 fixture procedure as the
+review below, 6,650 refreshes per script. Measured the displayed 32X 3D
+buffer and line table each refresh, excluding the meter and Genesis sky.
+The drive window spans refreshes 900–3900, or 3,000 adjacent pairs.
+Full first-race measurements start at refresh 12 and include stops and exits
+up to the first scene change. Still scenes may repeat even with interpolation.
+
+| Track | Drive changes / 1,500 swaps | Full race swaps/s | Full race 3D changes/s | Draw p95 in refreshes |
+|---|---:|---:|---:|---:|
+| Big Forest | 1,500 | 30.00 | 28.14 | 1.60 |
+| Acropolis | 1,500 | 29.94 | 25.69 | 1.70 |
+| Bay Bridge | 1,496 | 29.99 | 27.54 | 1.70 |
+
+Bay Bridge's four repeats were at unchanged player XYZ. All 9,363 observed
+swaps showed the completed drawing. A scratch PicoDrive probe compared the
+68000 send block to SH2 SDRAM at Slave command 4. All 9,362 active pairs
+checked against the endpoint formula matched, including 125 angle wraps.
+The unmodified measurement core produced identical per-refresh display hashes.
+
+Cold boot with the corrected timing core gave 200 live XYZ changes in 10 s.
+The lower roadway crop changed 301 times (298 two-refresh intervals), up
+from 200 changes before the fix. Composite layers can add changes to this
+crop. The isolated 3D test had zero repeats in 949 adjacent moving swaps.
+Run `python3 tools/libretro-profiling/verify_swap30.py` with the December
+timing core in `third_party/picodrive`. The September timing binary under
+`tools/libretro-profiling` produced only 188 crop changes on the new ROM.
+
+Twelve pause/resume cycles and a view-switch drive completed. A separate
+normal-clock replay run with menu selection forced matched position for all
+2,010 comparable recorded inputs. Open checks include long replays, camera
+cuts, audio and sky alignment, 2P, Time Attack and hardware. Rendering
+still costs over one refresh. This trial retains the reduced-detail LOOK
+renderer and a minimum two-refresh swap interval.
+
+### Swap30 review (2026-12-30)
+
+**Pre-fix baseline.** Clean builds matched the working tree ROMs (MD5 `296e9d20ec08d9e44ec6ea533671fe54`
+for swap30 and `4edf8222e0f78a272177bfe2383c2ded` for ordinary). In `swap_30.asm:236–294`,
+VASM treats each semicolon as a comment. Disassembly at ROM `$01CAE0–$01CB95` shows
+loads and loop bookkeeping with no averaging or field stores. Also, `s30_vint54`
+returns before saving on a missed or unscheduled swap. Both issues invalidate the
+midpoint claim. The ordinary ROM excludes this trial.
+
+PicoDrive timing core from `/tmp/vr35/pd`, emu/mid, nominal 60 Hz. Match each FS write
+to the last completed cmd $02. Count adjacent changes of the back-buffer hash over
+rows $60–$BF and the line table. This excludes the Genesis layer and meter. Still scenes
+can lower the change rate. Draw time spans COMM0 submission to completion in refreshes.
+
+| 1P window | Swaps/s | 3D changes/s | Draw p95 |
+|---|---:|---:|---:|
+| Cold boot, frames 2300–4199 | 29.97 | 20.01 | 1.64 |
+| Big Forest | 29.99 | 18.86 | 1.68 |
+| Acropolis | 29.63 | 17.47 | 1.63 |
+| Bay Bridge | 29.63 | 18.37 | 1.74 |
+
+Cold boot used Start for six refreshes every 200 from 600 through 1400, then B
+from 2100. Of 948 adjacent pairs, 315 repeated both the SH2 input hash and drawing.
+The ordinary ROM gave 17.50 swaps/s in the same window. Track runs use the first
+$4CBC race from refresh 12 of the VR60-011 scripts, refreshing SDRAM from the ROM
+except the saved Slave idle loop. Treat them as fixture tests. No hardware check.
+
+Next, capture stable endpoints every completed tick and verify a separate outgoing
+payload against moving camera coordinates and wrapped angles. For 30 Hz output from
+20 Hz logic, sample at 2/3-tick intervals with a fixed delay. Verify the actual emitted
+stores, 3D changes, tick timing, replay and buffer handoff before pursuing one refresh
+per picture. The current scheduler enforces a two-refresh minimum.
+
+**Historical design (2026-12-28, superseded by the review above)**
+- V-INT $54 (`s30_vint54`) always saves the live `$FF6000` block to `S30_COPY` ($FF7000-$FF79FF)
+  and sets `S30_REAL` = 1. It runs after every state 8 (every 3rd V-blank).
+- V-INT $10 (`s30_vint10`) runs after states 0 and 4. When 2+ V-blanks since last send,
+  `s30_maybe_interp` word-averages the interpolatable transform/position/angle/scroll
+  fields between `S30_COPY` (previous real block) and `$FF6000` (current live block), writing
+  the midpoint back to `S30_COPY`, then sends from `S30_COPY`. `S30_REAL` is cleared after
+  interpolation. When `S30_REAL` is clear, sends from the live block directly.
+- `s30_vint54` returns normally to `vint_unified_60fps` (no stack corruption from `addq.l #4,sp`).
+  Returns Z=1 so `vint_unified_60fps` skips its own FB toggle — `s30_swap` has exclusive FB
+  control.
+- Non-interpolatable fields (visibility flags, sprite/model pointers, sentinels, counts) are
+  copied from the live block. Static fields are left untouched (previous == current).
+- Fields interpolated: camera params `$FF6104-$FF6120`/`$FF6130-$FF6158`, display object
+  transform fields (+$02,+$04,+$06,+$08,+$0A,+$0C,+$1C,+$30 per $3C-stride object at
+  `$FF6218`), speed scale `$FF674C`, display offsets `$FF689A/$FF68CA/$FF68DC/$FF68DE`.
+- Fields copied from live: visibility (+$00,+$14,+$28 per object), sprite pointers (+$10),
+  visible count `$FF610E`.
+- Pause/exit handshake intact: `S30_ACTIVE` is cleared by `s30_dma_entry` when paused or on
+  race end; `s30_running` gates all V-INT work.
+
+Verified: `make clean && make all && make swap30-rom && make look-rom` all succeed.
+Stock ROM hash unchanged `4edf8222…`; swap30 ROM `6b2ddb51…`; look ROM `3bb4a3b9…`.
+V-INT jump table entries verified: V-INT $10 → `$0089C98C` (`s30_vint10`), V-INT $54 → `$0089C392` (`vint_unified_60fps`).
+`s30_vint54` branch condition verified as `beq.s` (not `bne.s`). ROM runs without crash.
+`$C87E` cycles normally (0→8→4→8→4…). SH2 COMM behavior matches pre-interpolation swap30 ROM.
 
 ### M4 — the 60 FPS campaign
 

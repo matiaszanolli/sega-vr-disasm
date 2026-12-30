@@ -27,13 +27,9 @@
 ;   $00E35A: sh2_send_cmd
 ;   $00E52C: dma_transfer
 ;   $010674: sprite_slot_render
-;   SH2_SCENE_TRANSITION ($0088205E): SH2 scene transition
-;   SH2_COMPLETION_CHECK ($0088FB36): SH2 completion check
+;   $0088205E: SH2 scene transition
+;   $0088FB36: SH2 completion check
 ; ============================================================================
-
-; External SH2 routine addresses (remapped ROM $0088xxxx)
-SH2_SCENE_TRANSITION equ   $0088205E  ; SH2 scene transition
-SH2_COMPLETION_CHECK equ   $0088FB36  ; SH2 completion check
 
 name_entry_sprite_update_anim:
         clr.w   D0                              ; $0104A2  mode = 0
@@ -55,7 +51,7 @@ name_entry_sprite_update_anim:
         move.b  #$01,($FFFFC80A).w              ; $0104E8  enable display B
         bset    #7,($FFFFC80E).w                ; $0104EE  set display control
         move.b  #$01,($FFFFC802).w              ; $0104F4  enable display C
-        jsr     SH2_SCENE_TRANSITION              ; $0104FA  SH2 scene transition
+        jsr     $0088205E                       ; $0104FA  SH2 scene transition
         move.w  #$0BB8,($FFFFA030).w            ; $010500  reset timeout (3000)
 .render_chars:
         movea.l ($FFFFA018).w,A0                ; $010506  A0 = P1 buffer
@@ -109,7 +105,7 @@ name_entry_sprite_update_anim:
 .anim_done:
         bra.w   .set_display                    ; $0105BA
 .sh2_complete:
-        jsr     SH2_COMPLETION_CHECK              ; $0105BE  SH2 completion check
+        jsr     $0088FB36                       ; $0105BE  SH2 completion check
         btst    #7,($FFFFC80E).w                ; $0105C4  display ready?
         bne.s   .set_display                    ; $0105CA  no → keep waiting
         clr.w   ($FFFFA036).w                   ; $0105CC  clear confirm state

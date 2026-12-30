@@ -19,7 +19,7 @@ sh2_geometry_transfer_and_palette_cycle_handler:
         MOVE.W  #$0120,D0                       ; $00E946
         MOVE.W  #$0030,D1                       ; $00E94A
         DC.W    $4EBA,$FA0A         ; JSR     $00E35A(PC); $00E94E
-        MOVEA.L #$0603A600,A0                   ; $00E952 ; sprite src (SDRAM, immediately after geometry)
+        MOVEA.L #$0603B600,A0                   ; $00E952 ; sprite src (SDRAM)
         MOVEA.L #$0401B010,A1                   ; $00E958
         MOVE.W  #$0120,D0                       ; $00E95E
         MOVE.W  #$0018,D1                       ; $00E962

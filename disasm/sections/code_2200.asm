@@ -11,6 +11,7 @@
         include "modules/68k/game/state/weighted_timer_average_a.asm"
         include "modules/68k/game/state/randomized_timer_decrement_b.asm"
         include "modules/68k/game/state/weighted_timer_average_b.asm"
+        include "modules/68k/game/state/randomized_timer_decrement_c.asm"
         include "modules/68k/game/race/audio_trigger_frequency_calc.asm"
         include "modules/68k/game/race/randomized_sound_param_0023c2.asm"
         include "modules/68k/game/physics/weighted_average_pos_clamp_0023dc.asm"
@@ -101,41 +102,32 @@ camera_snapshot_wrapper:
         lea     $00FF6090,a1
         movem.l (a0),d0-d3                     ; load 16 bytes from camera buffer
         movem.l d0-d3,(a1)                     ; store to curr snapshot
-        ; --- M2: interpolate camera (prev + curr → $FF6100) ---
+        ; Step 3: call original DMA function
+        jsr     mars_dma_xfer_vdp_fill(pc)
+        rts
+
+; ============================================================================
+; camera_avg_and_redma — Average camera and re-send DMA to SH2
+; Averages 8 words between prev ($FF6080) and curr ($FF6090),
+; writes result to $FF6100, then re-DMAs $FF6000 block to SH2.
+; Clobbers: D0, D7, A0-A2 (plus whatever mars_dma_xfer_vdp_fill uses)
+; Size: 38 bytes
+; ============================================================================
+camera_avg_and_redma:
         lea     $00FF6080,a0                   ; prev snapshot
         lea     $00FF6090,a1                   ; curr snapshot
-        lea     $00FF6100,a2                   ; interpolated camera output
+        lea     $00FF6100,a2                   ; camera buffer output
         moveq   #7,d7                          ; 8 words to average
-.m2_avg_loop:
+.avg_loop:
         move.w  (a0)+,d0                       ; prev[i]
         add.w   (a1)+,d0                       ; prev + curr
         asr.w   #1,d0                          ; / 2
-        move.w  d0,(a2)+                       ; store interpolated
-        dbra    d7,.m2_avg_loop
-        ; Step 3: call original DMA function (render DMA to SH2)
-        jsr     mars_dma_xfer_vdp_fill(pc)
-        ; Step 4: Write culling bounds to frame buffer for SH2 handler $05
-        ; SH2 handler $05 reads bounds from $2400C0C8/$2400C0CA (frame buffer cache-through)
-        ; 68K writes to $0400C0C8/$0400C0CA. Bounds: minX=camX, maxX=camX+$3200,
-        ; minY=camY, maxY=camY+$1900. If minX=$FFFF or minX==maxX, SH2 skips render.
-        ; Written every frame from state_disp_004cb8 (racing dispatcher) so bounds
-        ; are fresh when SH2 processes cmd $05 during racing.
-        lea     $00FF6100,A0            ; camera buffer base ($FF6100)
-        lea     $00FFC0C8,A1            ; frame buffer culling bounds ($0400C0C8)
-        move.w  $0016(A0),D0            ; camera X from camera buffer ($FF6100+$0016)
-        move.w  D0,(A1)                 ; minX = camX
-        move.w  D0,2(A1)                ; maxX = camX (adjust below)
-        addi.w  #$3200,D0               ; +0x3200 (~32000 units)
-        move.w  D0,2(A1)                ; maxX = camX + 32000
-        move.w  $0018(A0),D0            ; camera Y from camera buffer ($FF6100+$0018)
-        move.w  D0,4(A1)                ; minY = camY
-        move.w  D0,6(A1)                ; maxY = camY (adjust below)
-        addi.w  #$1900,D0               ; +0x1900 (~6400 units)
-        move.w  D0,6(A1)                ; maxY = camY + 6400
-        ; Culling bounds written to frame buffer — SH2 handler $05 reads them
-        ; when the game's normal cmd $05 triggers during racing. No COMM fire
-        ; here: firing cmd $05 during boot/menu would crash SH2 (no entity tables yet).
+        move.w  d0,(a2)+                       ; store averaged
+        dbra    d7,.avg_loop
+        jsr     mars_dma_xfer_vdp_fill(pc)     ; re-DMA to SH2
         rts
+
+; ============================================================================
 ; state4_epilogue — State 4 tail: async fire-and-forget (VR60 Phase 2B)
 ; Tail-jumped from frame_update_orch_005070 (state 4 handler).
 ;

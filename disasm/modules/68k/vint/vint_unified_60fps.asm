@@ -55,7 +55,12 @@ vint_unified_60fps:
         move.w  #$0000,Z80_BUSREQ
 
 ; --- Check COMM1 for SH2 "render done" signal ---
+        ifd     VR60_SWAP30
+        jsr     s30_vint54+$00880000            ; swap30: own the pictures
+        nop
+        else
         btst    #0,COMM1_LO
+        endif
         beq.s   .exit                           ; not done → skip swap (adaptive)
 
         bclr    #0,COMM1_LO                    ; acknowledge

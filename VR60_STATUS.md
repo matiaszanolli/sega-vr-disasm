@@ -1,6 +1,6 @@
 # VR60 Current Status
 
-**Canonical as of:** 2026-12-27
+**Canonical as of:** 2026-12-30
 
 **Branch:** `60fps_project`
 
@@ -8,7 +8,20 @@
 
 This file is the short, current answer to “what works now?” Older roadmap entries and analysis reports preserve the investigation history, including hypotheses that were later disproved. When they disagree with this page, this page and the newest dated correction in `VR60_ROADMAP.md` take precedence.
 
-## Where things stand (2026-12-27)
+## 1P interpolation trial (2026-12-30)
+
+`make swap30-rom` builds `build/vr_swap30.32x`. In normal 1P races it renders
+interpolated camera, player and opponent motion at about 30 Hz with 20 Hz game
+updates. A common 50-second drive measured 30.00, 30.00 and 29.92 changes/s in
+the 3D layer on Big Forest, Acropolis and Bay Bridge. Full races still have late
+pictures and periods with little motion. This opt-in experiment uses half-height
+drawing, reduced scenery and simpler models, and omits the racing HUD.
+
+Run `python3 tools/libretro-profiling/verify_swap30.py` for a cold-boot check.
+See the [measurements and limits](VR60_ROADMAP.md#interpolated-1p-motion-2026-12-30).
+The ordinary build is unchanged. The 60 Hz rendering budget remains open.
+
+## Ordinary build history (2026-12-27)
 
 The ordinary ROM runs the stock game loop: **20 pictures/sec in 1P and 2P**, one per three
 V-blanks (measured with the in-game meter in PicoDrive: rate `20.0`, longest hold `03`). The

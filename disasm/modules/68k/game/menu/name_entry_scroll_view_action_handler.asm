@@ -25,9 +25,9 @@
 ;   $00B6DA: sprite_update
 ;   $00E35A: sh2_send_cmd
 ;   $00E52C: dma_transfer
-;   POLL_CONTROLLERS ($0088179E): controller_poll
-;   SH2_SCENE_TRANSITION ($0088205E): SH2 scene transition
-;   SH2_COMPLETION_CHECK ($0088FB36): SH2 completion check
+;   $0088179E: controller_poll
+;   $0088205E: SH2 scene transition
+;   $0088FB36: SH2 completion check
 ; ============================================================================
 
 name_entry_scroll_view_action_handler:
@@ -61,7 +61,7 @@ name_entry_scroll_view_action_handler:
         beq.w   .sh2_check_bit6                 ; $0114DA  yes → check SH2
         cmpi.w  #$0002,($FFFFA05C).w            ; $0114DE  action state == 2?
         beq.w   .sh2_check_bit7                 ; $0114E4  yes → check SH2 bit 7
-        jsr     POLL_CONTROLLERS                  ; $0114E8  poll controllers
+        jsr     $0088179E                       ; $0114E8  poll controllers
         move.w  ($FFFFC86C).w,D1                ; $0114EE  D1 = controller data
         move.w  D1,D2                           ; $0114F2  D2 = copy
         andi.b  #$F0,D2                         ; $0114F4  mask action buttons
@@ -72,7 +72,7 @@ name_entry_scroll_view_action_handler:
         move.b  #$01,($FFFFC80A).w              ; $01150C  enable display B
         bset    #7,($FFFFC80E).w                ; $011512  set display control
         move.b  #$01,($FFFFC802).w              ; $011518  enable display C
-        jsr     SH2_SCENE_TRANSITION              ; $01151E  SH2 scene transition
+        jsr     $0088205E                       ; $01151E  SH2 scene transition
         bra.w   .set_display                    ; $011524
 .check_dpad:
         lsr.w   #8,D1                           ; $011528  D1 = direction bits
@@ -92,13 +92,13 @@ name_entry_scroll_view_action_handler:
         move.l  #$000001B0,($FFFFA026).w        ; $01155C  velocity = +$1B0
         move.b  #$07,($FFFFA02E).w              ; $011564  7 steps
 .sh2_check_bit6:
-        jsr     SH2_COMPLETION_CHECK              ; $01156A  SH2 completion check
+        jsr     $0088FB36                       ; $01156A  SH2 completion check
         btst    #6,($FFFFC80E).w                ; $011570  display bit 6 set?
         bne.s   .revert_state                   ; $011576  yes → revert
         clr.w   ($FFFFA05C).w                   ; $011578  clear action state
         bra.w   .revert_state                   ; $01157C
 .sh2_check_bit7:
-        jsr     SH2_COMPLETION_CHECK              ; $011580  SH2 completion check
+        jsr     $0088FB36                       ; $011580  SH2 completion check
         btst    #7,($FFFFC80E).w                ; $011586  display bit 7 set?
         bne.s   .revert_state                   ; $01158C  yes → revert
         clr.w   ($FFFFA05C).w                   ; $01158E  clear action state

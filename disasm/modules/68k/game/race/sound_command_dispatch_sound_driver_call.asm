@@ -23,9 +23,6 @@
 ;   $C8A7: last sent SFX A (byte)
 ; ============================================================================
 
-; External routine addresses (remapped ROM $0088xxxx)
-SOUND_DRIVER_CALL equ   $008B0000  ; call sound driver
-
 sound_command_dispatch_sound_driver_call:
 ; --- priority 1: high-priority command ($C822) ---
         move.b  ($FFFFC822).w,D0               ; $002080  D0 = high-priority cmd
@@ -55,6 +52,6 @@ sound_command_dispatch_sound_driver_call:
         move.b  #$00,($FFFFC8A4).w             ; $0020C0  clear low-priority cmd
 .call_driver:
         movem.l A5/A6,-(A7)                    ; $0020C6  save registers
-        jsr     SOUND_DRIVER_CALL                    ; $0020CA  call sound driver
+        jsr     $008B0000                       ; $0020CA  call sound driver
         movem.l (A7)+,A5/A6                    ; $0020D0  restore registers
         rts                                     ; $0020D4

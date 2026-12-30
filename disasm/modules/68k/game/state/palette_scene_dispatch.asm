@@ -8,11 +8,8 @@
 ;   Index 4: $0088EDDA — sh2_scene_object_update_with_lookup_tables+$11C
 ;   Index 8: $0088EEF2 — sh2_scene_object_update_with_lookup_tables+$234
 ; ============================================================================
-; External routine addresses (remapped ROM $0088xxxx)
-SOUND_CMD_DISPATCH equ   $00882080  ; sound_command_dispatch_sound_driver_call
-
 palette_scene_dispatch:
-        jsr     SOUND_CMD_DISPATCH                  ; $00E90C  sound_command_dispatch_sound_driver_call
+        jsr     $00882080                       ; $00E90C  sound_command_dispatch_sound_driver_call
         move.w  ($FFFFC87E).w,D0                ; $00E912  D0 = scene handler index
         movea.l .jmp_table(pc,D0.W),A1          ; $00E916  A1 = handler address
         jmp     (A1)                            ; $00E91A  dispatch

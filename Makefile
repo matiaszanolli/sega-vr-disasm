@@ -6,7 +6,7 @@
 ASM = tools/vasmm68k_mot
 SH2_AS = sh-elf-as
 SH2_OBJCOPY = sh-elf-objcopy
-SH2_ASFLAGS = --isa=sh2 -W
+SH2_ASFLAGS = --isa=sh2
 PYTHON = python3
 
 # Directories

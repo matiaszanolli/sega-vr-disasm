@@ -24,10 +24,6 @@
 ;        $00170C (controller_port_init), $001048 (init sub)
 ; ============================================================================
 
-; External routine addresses (remapped ROM $0088xxxx)
-GAME_INIT_CHAIN_A equ   $0088266C  ; game init chain A
-; INIT_32X_B ($008826C8) — defined globally
-
 system_init_orch:
         jsr     fn_200_008_clear_ram(pc); $4EBA $0046
         jsr     vdp_reg_init(pc)        ; $4EBA $027C
@@ -40,8 +36,8 @@ system_init_orch:
         jsr     vdp_dma_xfer_vram_clear+20(pc); $4EBA $02C2
         move.w  #$0083,MARS_SYS_INTCTL          ; $000D88: enable MARS interrupts
         andi.b  #$FC,MARS_VDP_MODE+1            ; $000D90: clear VDP mode bits 0-1
-        jsr     GAME_INIT_CHAIN_A                  ; $000D98: game init chain A
-        jsr     INIT_32X_B                         ; $000D9E: game init chain B
+        jsr     $0088266C                       ; $000D98: game init chain A
+        jsr     $008826C8                       ; $000D9E: game init chain B
         lea     $008BA020,a2                    ; $000DA4: object table base
         jmp     $0088284C                       ; $000DAA: jump to main init
 

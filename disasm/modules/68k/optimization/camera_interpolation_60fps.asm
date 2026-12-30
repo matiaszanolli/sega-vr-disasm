@@ -35,7 +35,7 @@ state0_60fps:
         move.w  #$0120,d0                      ; width = 288 pixels
         move.w  #$0030,d1                      ; height = 48 rows
         jsr     SH2_SEND_CMD                   ; sh2_send_cmd (abs.l)
-        movea.l #$0603B600,a0                  ; sprite data source (SDRAM)
+        movea.l #$0603A600,a0                  ; sprite data source (SDRAM, contiguous with geometry)
         movea.l #$0401B010,a1                  ; framebuffer dest
         move.w  #$0120,d0                      ; width = 288 pixels
         move.w  #$0018,d1                      ; height = 24 rows
@@ -105,7 +105,7 @@ state4_60fps:
         move.w  #$0120,d0                      ; width = 288 pixels
         move.w  #$0030,d1                      ; height = 48 rows
         jsr     SH2_SEND_CMD                   ; sh2_send_cmd (abs.l)
-        movea.l #$0603B600,a0                  ; sprite data source (SDRAM)
+        movea.l #$0603A600,a0                  ; sprite data source (SDRAM, contiguous with geometry)
         movea.l #$0401B010,a1                  ; framebuffer dest
         move.w  #$0120,d0                      ; width = 288 pixels
         move.w  #$0018,d1                      ; height = 24 rows

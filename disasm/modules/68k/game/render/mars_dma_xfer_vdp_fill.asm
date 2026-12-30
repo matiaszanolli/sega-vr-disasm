@@ -16,7 +16,16 @@
 
 mars_dma_xfer_vdp_fill:
 ; --- entry 1: MARS DMA transfer ---
+        ifd     VR60_SWAP30
+        jsr     s30_dma_entry+$00880000         ; starts scheme on first call
+        nop
+        else
         move.w  #$0500,MARS_DREQ_LEN            ; DMA length = $500
+        endif
+mars_dma_start:
+        ifd     VR60_MEAS_NO_CMD2
+        rts                     ; skip cmd $02 submission entirely
+        endif
         move.b  #$04,MARS_DREQ_CTRL+1           ; DMA mode = 4
         move.b  ($FFFFC8A9).w,COMM0_LO          ; write command code
         move.b  ($FFFFC8A8).w,COMM0_HI          ; write command flag
@@ -24,19 +33,27 @@ mars_dma_xfer_vdp_fill:
         btst    #1,COMM1_LO                     ; poll ACK bit
         beq.s   .wait_ack
         bclr    #1,COMM1_LO                     ; clear ACK bit
+        ifd     VR60_LOOK
+        ifd     VR60_SWAP30
+        jsr     s30_source+$00880000            ; saved picture or look hook
+        else
+        jsr     look_dma_hook+$00880000         ; marks the picture, then does the LEA
+        endif
+        else
         lea     $00FF6000,a1                    ; source buffer
+        endif
         lea     MARS_FIFO,a2                    ; FIFO register
 ; --- stream 10 blocks to MARS FIFO ---
-        jsr     BLOCK_COPY_256
-        jsr     BLOCK_COPY_256
-        jsr     BLOCK_COPY_256
-        jsr     BLOCK_COPY_256
-        jsr     BLOCK_COPY_256
-        jsr     BLOCK_COPY_256
-        jsr     BLOCK_COPY_256
-        jsr     BLOCK_COPY_256
-        jsr     BLOCK_COPY_256
-        jmp     BLOCK_COPY_256                       ; last block + return
+        jsr     $008988EC
+        jsr     $008988EC
+        jsr     $008988EC
+        jsr     $008988EC
+        jsr     $008988EC
+        jsr     $008988EC
+        jsr     $008988EC
+        jsr     $008988EC
+        jsr     $008988EC
+        jmp     $008988EC                       ; last block + return
 ; --- entry 2: MARS VDP fill ---
         lea     MARS_SYS_BASE,a4                ; 32X register base
         move.b  #$00,(a4)                       ; clear adapter control

@@ -27,8 +27,12 @@ input_dispatch_table_and_controller_port_init:
         DC.W    $19FE                           ; $0016BC
         DC.W    $0001                           ; $0016BE
         or.b    d0,d1                   ; $8200
+        ifd     VR60_SWAP30
+        dc.l    s30_vint10+$00880000            ; $0016C2  swap30 V-INT $10
+        else
         DC.W    $0088                           ; $0016C2
         DC.W    $1A6E                           ; $0016C4
+        endif
         DC.W    $0088                           ; $0016C6  V-INT $14: vdp_dma_xfer_setup_001a72
         DC.W    $1A72                           ; $0016C8
         DC.W    $0088                           ; $0016CA

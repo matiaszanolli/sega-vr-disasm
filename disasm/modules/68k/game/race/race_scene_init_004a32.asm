@@ -138,7 +138,13 @@ race_scene_init_004a32:
         jsr     sound_command_dispatch_sound_driver_call(pc); $4EBA $D420
         jsr     wait_for_vblank(pc)     ; $4EBA $FD34
         DC.W    $4EBA,$D586         ; JSR     $0021EE(PC); $004C66
+        ifd     VR60_SWAP30
+        jsr     s30_race_start+$00880000        ; swap30: clears the active flag
+        nop
+        nop
+        else
         MOVE.L  #$00884CBC,$00FF0002            ; $004C6A
+        endif
         MOVE.L  #$00000000,$00FF5FF8            ; $004C74
         MOVE.L  #$00000000,$00FF5FFC            ; $004C7E
         RTS                                     ; $004C88

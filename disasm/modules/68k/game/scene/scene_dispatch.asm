@@ -25,7 +25,7 @@ scene_dispatch:
         move.w  $00C44C(PC,D0.W),D0             ; $00C41C  D0 = table[index] (scene ID)
         cmp.w   ($FFFFC080).w,D0                ; $00C420  matches current scene?
         bne.s   .done                           ; $00C424  no → skip
-        jsr     SH2_SCENE_INIT                    ; $00C426  SH2 scene init
+        jsr     $008849AA                       ; $00C426  SH2 scene init
         move.w  #$0010,($FFFFC87E).w            ; $00C42C  game_state = $0010
         move.w  #$0C00,($FFFFC8C4).w            ; $00C432  sub-sequence = $0C00
         move.b  #$04,($FFFFC082).w              ; $00C438  menu_state = $04
